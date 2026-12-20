@@ -1,0 +1,12 @@
+[package]
+name = "wgpu-any-gpu"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+wgpu = "31"
+pollster = "0.4"
+bytemuck = "1"
+
+[dev-dependencies]
+naga = { version = "31", features = ["wgsl-in"] }

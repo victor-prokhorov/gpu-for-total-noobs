@@ -1,0 +1,14 @@
+# Rust chapters. `cargo test` here builds and tests chapters 10 and 12.
+# Chapter 11 needs nightly Rust and is its own workspace (see its README).
+[workspace]
+resolver = "2"
+members = ["chapters/10-rust-cudarc", "chapters/12-wgpu-any-gpu"]
+exclude = ["chapters/11-rust-kernel"]
+
+[workspace.dependencies]
+# cudarc: safe Rust bindings to the CUDA driver + NVRTC (runtime compiler).
+# It loads the CUDA DLLs at runtime and asks `nvcc --version` which CUDA you have.
+cudarc = { version = "0.19", default-features = false, features = [
+    "std", "driver", "nvrtc", "fallback-dynamic-loading",
+    "cuda-version-from-build-system", "fallback-latest",
+] }

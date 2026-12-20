@@ -1,0 +1,10 @@
+# [snippet:all]
+[build]
+target = "nvptx64-nvidia-cuda"
+
+[target.nvptx64-nvidia-cuda]
+# Default target CPU is sm_70 (Volta, 2017) and newer; the driver JIT-compiles
+# the PTX up to whatever GPU you actually have.
+# llbc = the LLVM bitcode linker, which produces the final .ptx file.
+rustflags = ["-Z", "unstable-options", "-C", "linker-flavor=llbc"]
+# [/snippet]

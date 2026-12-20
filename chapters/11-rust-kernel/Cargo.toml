@@ -1,0 +1,6 @@
+# Chapter 11 is its own workspace: the `kernel` crate is compiled for the GPU
+# with nightly Rust (by host/build.rs), the `host` crate runs on your CPU.
+[workspace]
+resolver = "2"
+members = ["host"]
+exclude = ["kernel"]

@@ -1,0 +1,116 @@
+# Chapter 05 — Is the GPU actually faster?
+
+**Goal:** measure instead of guessing, and learn the one number that decides it.
+
+## Measure the GPU with GPU events, not a CPU clock
+
+A CPU timer around a kernel launch measures *how long it took to ask*, not how
+long the work took, because the launch returns immediately. `cudaEvent_t` is a
+marker the GPU records in its own queue:
+
+<!-- snippet: kernels.cuh#timed -->
+```cpp
+// Same 5 steps as chapter 03, with a GPU stopwatch (cudaEvent) between them.
+Timings addTimed(const float* h_a, const float* h_b, float* h_c, int n) {
+    size_t bytes = n * sizeof(float);
+    float *d_a, *d_b, *d_c;
+    CHECK(cudaMalloc(&d_a, bytes)); CHECK(cudaMalloc(&d_b, bytes)); CHECK(cudaMalloc(&d_c, bytes));
+
+    cudaEvent_t t0, t1, t2, t3;
+    CHECK(cudaEventCreate(&t0)); CHECK(cudaEventCreate(&t1));
+    CHECK(cudaEventCreate(&t2)); CHECK(cudaEventCreate(&t3));
+
+    CHECK(cudaEventRecord(t0));
+    CHECK(cudaMemcpy(d_a, h_a, bytes, cudaMemcpyHostToDevice));
+    CHECK(cudaMemcpy(d_b, h_b, bytes, cudaMemcpyHostToDevice));
+    CHECK(cudaEventRecord(t1));
+    add<<<(n + 255) / 256, 256>>>(d_a, d_b, d_c, n);
+    CHECK(cudaGetLastError());
+    CHECK(cudaEventRecord(t2));
+    CHECK(cudaMemcpy(h_c, d_c, bytes, cudaMemcpyDeviceToHost));
+    CHECK(cudaEventRecord(t3));
+    CHECK(cudaEventSynchronize(t3));          // wait until the last event happened
+
+    Timings t;
+    CHECK(cudaEventElapsedTime(&t.copyIn, t0, t1));
+    CHECK(cudaEventElapsedTime(&t.kernel, t1, t2));
+    CHECK(cudaEventElapsedTime(&t.copyOut, t2, t3));
+```
+
+Always do one **warm-up** launch first. The very first CUDA call in a process
+initialises the driver and JIT-compiles your kernel — tens to hundreds of
+milliseconds that have nothing to do with your code.
+
+## What you will see
+
+Roughly, on any desktop machine, for 16M floats:
+
+```
+   CPU loop     ████████████████████████████████████  ~30 ms
+   copy in      ████████                              ~10 ms  (64 MB x2 over PCIe)
+   kernel       █                                     ~1 ms   ← the compute
+   copy out     ████                                  ~5 ms
+                └────────────────────────────────────┘
+                 the GPU "wins" only if you ignore the copies
+```
+
+The kernel is 30x faster than the CPU. The whole operation is not. For
+`c = a + b` the GPU reads 8 bytes and writes 4 to do **one** addition, so it is
+entirely limited by memory bandwidth, and the PCIe bus between CPU and GPU is
+10-30x slower than the GPU's own memory.
+
+## Arithmetic intensity: the number that decides everything
+
+```
+                     FLOPs performed
+   intensity  =  ─────────────────────
+                   bytes moved
+
+   vector add    2e-1 FLOP/byte   ← hopeless, bandwidth-bound
+   matrix mul    ~N/4 FLOP/byte   ← great, compute-bound (chapter 08)
+   neural nets   high             ← why AI runs on GPUs
+```
+
+The practical rule that follows: **keep data on the GPU**. Copy once, run many
+kernels, copy the answer back. A pipeline of 20 kernels pays the PCIe cost once.
+
+## Bandwidth as a sanity check
+
+The integration test prints GB/s. Compare it to your GPU's spec
+(`nvidia-smi -q -d MEMORY`, or look up the card). If you are getting within
+~70-80% of the peak on a kernel like this, the kernel is as good as it gets and
+you should stop optimising it.
+
+## The tests
+
+<!-- snippet: test.cu#tests -->
+```cpp
+TEST(result_is_still_correct) {
+    int n = 100000;
+    std::vector<float> a(n, 1.5f), b(n, 2.5f), c(n);
+    addTimed(a.data(), b.data(), c.data(), n);
+    for (float x : c) EXPECT_EQ(x, 4.0f);
+}
+
+TEST(timings_are_positive_and_sane) {
+    int n = 1 << 22;
+    std::vector<float> a(n, 1), b(n, 1), c(n);
+    Timings t = addTimed(a.data(), b.data(), c.data(), n);
+    EXPECT_TRUE(t.copyIn > 0 && t.kernel > 0 && t.copyOut > 0);
+    EXPECT_TRUE(t.copyIn + t.kernel + t.copyOut < 5000);   // well under 5 s
+}
+```
+
+Note what is being tested: correctness always, and timing only loosely (positive,
+not absurd). Asserting "the GPU is 10x faster" would be a flaky test on a laptop
+with a shared GPU — this is why the chapter's *integration* test prints numbers
+for you to read rather than asserting on them.
+
+## Run it
+
+```
+ctest --test-dir build -C Release -R 05 --output-on-failure
+./build/05-timing          # read the actual numbers
+```
+
+Next: [chapter 06 — 2D grids](../06-2d-image/README.md)

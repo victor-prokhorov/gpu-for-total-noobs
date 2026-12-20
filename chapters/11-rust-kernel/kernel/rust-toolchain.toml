@@ -1,0 +1,4 @@
+[toolchain]
+channel = "nightly"
+components = ["llvm-bitcode-linker", "llvm-tools"]
+targets = ["nvptx64-nvidia-cuda"]

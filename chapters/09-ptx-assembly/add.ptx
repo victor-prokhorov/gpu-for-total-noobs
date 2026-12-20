@@ -1,0 +1,55 @@
+// Hand-written PTX: c[i] = a[i] + b[i]
+// PTX is NVIDIA's virtual assembly language. The driver compiles it to the
+// real machine code (SASS) of whatever GPU you have, at load time.
+
+// [snippet:all]
+.version 7.0            // PTX language version
+.target sm_52           // minimum GPU generation (Maxwell); runs on anything newer
+.address_size 64
+
+.visible .entry add(    // .entry = a kernel (__global__ in CUDA C)
+    .param .u64 a,      // float* a   (pointers are just 64-bit numbers)
+    .param .u64 b,      // float* b
+    .param .u64 c,      // float* c
+    .param .u32 n       // int n
+)
+{
+    .reg .pred  %p;          // a 1-bit predicate register (true/false)
+    .reg .b32   %r<5>;       // %r0 .. %r4   : 32-bit integer registers
+    .reg .f32   %f<4>;       // %f0 .. %f3   : 32-bit float registers
+    .reg .b64   %rd<8>;      // %rd0 .. %rd7 : 64-bit registers for addresses
+
+    // i = blockIdx.x * blockDim.x + threadIdx.x
+    mov.u32         %r1, %ctaid.x;          // blockIdx.x  ("cooperative thread array" id)
+    mov.u32         %r2, %ntid.x;           // blockDim.x  ("number of threads")
+    mov.u32         %r3, %tid.x;            // threadIdx.x
+    mad.lo.s32      %r4, %r1, %r2, %r3;     // r4 = r1 * r2 + r3   -> i
+
+    // if (i >= n) return;
+    ld.param.u32    %r0, [n];
+    setp.ge.s32     %p, %r4, %r0;           // p = (i >= n)
+    @%p bra         DONE;                   // branch only if p is true
+
+    // turn the pointer params into global-memory addresses
+    ld.param.u64    %rd1, [a];
+    ld.param.u64    %rd2, [b];
+    ld.param.u64    %rd3, [c];
+    cvta.to.global.u64 %rd1, %rd1;
+    cvta.to.global.u64 %rd2, %rd2;
+    cvta.to.global.u64 %rd3, %rd3;
+
+    // byte offset = i * sizeof(float)
+    mul.wide.s32    %rd4, %r4, 4;
+    add.s64         %rd5, %rd1, %rd4;       // &a[i]
+    add.s64         %rd6, %rd2, %rd4;       // &b[i]
+    add.s64         %rd7, %rd3, %rd4;       // &c[i]
+
+    ld.global.f32   %f1, [%rd5];            // f1 = a[i]
+    ld.global.f32   %f2, [%rd6];            // f2 = b[i]
+    add.f32         %f3, %f1, %f2;          // f3 = f1 + f2
+    st.global.f32   [%rd7], %f3;            // c[i] = f3
+
+DONE:
+    ret;
+}
+// [/snippet]

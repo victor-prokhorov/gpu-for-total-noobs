@@ -206,10 +206,13 @@ cargo run  -p wgpu-any-gpu --release
 ```
 
 ```
-GPU: NVIDIA GeForce RTX 3060 (vendor id 0x10de, via Vulkan)
+GPU: NVIDIA GeForce RTX 3070 Laptop GPU (vendor id 0x10de, via Dx12)
 c[12345] = 37035 (expected 37035)
 PASS
 ```
+
+Note the backend: the *same binary* went through DirectX 12 on Windows and would
+go through Vulkan on Linux. That is the entire point of the chapter.
 
 The binary prints the adapter it found and which backend it went through, so
 you can confirm it is using the GPU you think it is.

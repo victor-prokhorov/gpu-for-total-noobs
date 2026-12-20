@@ -180,10 +180,13 @@ ctest --test-dir build -C Release -R 07 --output-on-failure
 
 ```
 expected              : 830471520
-v1 atomic per element : 830471520    1.981 ms
-v2 shared memory tree : 830471520    0.734 ms
+v1 atomic per element : 830471520   13.694 ms
+v2 shared memory tree : 830471520    0.631 ms
 PASS
 ```
+
+22x, for the same answer. The shared-memory version does 65,536 atomic
+operations where the first does 16,777,216.
 
 ## Try it yourself
 

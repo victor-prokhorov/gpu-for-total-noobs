@@ -110,12 +110,16 @@ ctest --test-dir build -C Release -R 02 --output-on-failure
 `PASS`:
 
 ```
-block 1, thread 0  ->  global index  4
-block 1, thread 1  ->  global index  5
+block 2, thread 0  ->  global index  8
+block 2, thread 1  ->  global index  9
 ...
-block 2, thread 3  ->  global index 11
+block 1, thread 3  ->  global index  7
+block 0, thread 3  ->  global index  3
 PASS
 ```
+
+On the run above the blocks came out 2, 1, 0. Yours may come out in any order at
+all — that is the lesson, not a glitch.
 
 Note the printed lines are **not** in order. Threads run in parallel, there is
 no "first". Never write a kernel that depends on thread ordering.

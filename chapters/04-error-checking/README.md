@@ -51,8 +51,9 @@ compiles. `__FILE__` and `__LINE__` tell you *where*, which is the whole point.
     printf("cudaGetLastError says: %s\n", cudaGetErrorString(cudaGetLastError()));
 ```
 
-Prints `cudaGetLastError says: invalid configuration argument`. Without that
-line you would have seen nothing at all.
+Prints `cudaGetLastError says: invalid argument` (on CUDA 13.3; older toolkits
+word it `invalid configuration argument` — see below). Without that line you
+would have seen nothing at all.
 
 ## Reporting instead of exiting, so tests can check it
 
@@ -88,6 +89,29 @@ SMs, not the same number. `maxThreadsPerBlock` is 1024 on every GPU since 2010, 
 `major.minor` is the "compute capability" you pass to `nvcc -arch=sm_XY`
 (e.g. 8.6 → `sm_86`).
 
+## One error code, or several?
+
+A trap worth knowing before you write the tests: **the exact error code for an
+impossible launch is not stable across CUDA versions.** The same 2048-thread
+launch reports `cudaErrorInvalidConfiguration` on older toolkits and
+`cudaErrorInvalidValue` ("invalid argument") on CUDA 13.3. So assert that an
+error was reported, not which one:
+
+<!-- snippet: kernels.cuh#isbad -->
+```cpp
+// Which code you get for an impossible launch depends on the CUDA version:
+// older toolkits say cudaErrorInvalidConfiguration, CUDA 13.3 says
+// cudaErrorInvalidValue ("invalid argument"). Either way it is not success.
+// Check for "an error was reported", not for one exact code.
+bool isBadLaunch(cudaError_t err) {
+    return err == cudaErrorInvalidConfiguration || err == cudaErrorInvalidValue;
+}
+```
+
+(This is not hypothetical: the first version of this chapter asserted the exact
+code, passed review, and failed the moment it was run on a real GPU with
+CUDA 13.3.)
+
 ## The tests
 
 <!-- snippet: test.cu#tests -->
@@ -101,13 +125,13 @@ TEST(valid_launch_succeeds) {
 TEST(too_many_threads_per_block_is_reported) {
     int* d; CHECK(cudaMalloc(&d, 2048 * sizeof(int)));
     // The hardware limit is 1024 threads per block.
-    EXPECT_EQ(tryFill(d, 2048, 1, 2048), cudaErrorInvalidConfiguration);
+    EXPECT_TRUE(isBadLaunch(tryFill(d, 2048, 1, 2048)));
     CHECK(cudaFree(d));
 }
 
 TEST(zero_blocks_is_reported) {
     int* d; CHECK(cudaMalloc(&d, sizeof(int)));
-    EXPECT_EQ(tryFill(d, 1, 0, 256), cudaErrorInvalidConfiguration);
+    EXPECT_TRUE(isBadLaunch(tryFill(d, 1, 0, 256)));
     CHECK(cudaFree(d));
 }
 ```
@@ -132,18 +156,17 @@ ctest --test-dir build -C Release -R 04 --output-on-failure
 ```
 
 `./build/04-error-checking` prints your GPU's details, then deliberately fails
-a launch, then succeeds. The first block is whatever card you have — this is an
-RTX 3060 for illustration:
+a launch, then succeeds. The first block is whatever card you have:
 
 ```
-GPU: NVIDIA GeForce RTX 3060
+GPU: NVIDIA GeForce RTX 3070 Laptop GPU
   compute capability : 8.6
-  SMs (cores groups) : 28
+  SMs (cores groups) : 40
   max threads/block  : 1024
-  memory             : 12.9 GB
+  memory             : 8.6 GB
 
 Launching with 2048 threads per block (limit is 1024)...
-cudaGetLastError says: invalid configuration argument
+cudaGetLastError says: invalid argument
 
 Launching correctly...
 out[999] = 999

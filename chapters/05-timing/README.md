@@ -56,18 +56,18 @@ this, and this is why the snippet above has no warm-up of its own:
 
 ## What you will see
 
-Roughly, on any desktop machine, for 16M floats:
+Measured on an RTX 3070 Laptop, 16M floats (64 MB per array):
 
 ```
-   CPU loop     ████████████████████████████████████  ~30 ms
-   copy in      ████████                              ~10 ms  (64 MB x2 over PCIe)
-   kernel       █                                     ~1 ms   ← the compute
-   copy out     ████                                  ~5 ms
+   CPU loop     ████████████████                      14.3 ms
+   copy in      ███████████████████████               21.0 ms  (2 x 64 MB over PCIe)
+   kernel       ▌                                      0.7 ms  ← the compute
+   copy out     ████████████                          10.6 ms
                 └────────────────────────────────────┘
                  the GPU "wins" only if you ignore the copies
 ```
 
-The kernel is ~30x faster than the CPU. The whole operation is not. For
+The kernel is ~21x faster than the CPU. The whole operation is not. For
 `c = a + b` the GPU reads 8 bytes and writes 4 to do **one** addition, so it is
 entirely limited by memory bandwidth — and **PCIe**, the slot the graphics card
 plugs into and the only road between CPU memory and GPU memory, is 10-30x slower
@@ -147,12 +147,17 @@ The demo prints something in this shape (your numbers will differ a lot — that
 is the point of running it):
 
 ```
-CPU loop        :   28.412 ms
-GPU copy in     :   11.003 ms
-GPU kernel      :    1.142 ms   <- the actual compute (176 GB/s)
-GPU copy out    :    5.517 ms
-GPU total       :   17.662 ms
+CPU loop        :   14.344 ms
+GPU copy in     :   21.026 ms
+GPU kernel      :    0.680 ms   <- the actual compute (296 GB/s)
+GPU copy out    :   10.624 ms
+GPU total       :   32.331 ms
 PASS
 ```
+
+Read that again: the **kernel is 21x faster** than the CPU loop, and the
+**whole operation is 2.3x slower**. On this machine the copies cost 31.6 ms to
+save 13.7 ms of arithmetic. There is no clearer illustration of why the rule is
+"keep the data on the GPU".
 
 Next: [chapter 06 — 2D grids](../06-2d-image/README.md)

@@ -6,6 +6,10 @@ tests, and an integration test. Nothing is assumed except that you can read C.
 
 **Start here:** [chapter 01 — Hello from the GPU](chapters/01-hello-gpu/README.md)
 
+Every number printed in these chapters was measured on an **RTX 3070 Laptop GPU
+(8 GB, compute capability 8.6, 40 SMs)** with **CUDA 13.3** on Windows. Yours
+will differ; the shape of the result should not.
+
 ## The chapters
 
 | # | Chapter | The one new idea | Language |
@@ -65,12 +69,20 @@ fine. If the command is not found, install the NVIDIA driver first.
 
 ### 2. Install the CUDA toolkit and CMake
 
+> **Pick a toolkit no newer than your driver supports.** `nvidia-smi` prints a
+> "CUDA Version" in its top-right corner — that is the highest the *driver* can
+> run, not what you have installed. A driver reporting 13.3 will refuse a 13.5
+> toolkit's binaries.
+
 The driver runs GPU code; the **toolkit** compiles it. You need both.
 
-- **Windows:** [CUDA Toolkit downloads](https://developer.nvidia.com/cuda-downloads).
-  You also need the **Visual Studio Build Tools with the "Desktop development
-  with C++" workload** — `nvcc` uses MSVC as its host compiler and will not work
-  without it.
+- **Windows:** [CUDA Toolkit downloads](https://developer.nvidia.com/cuda-downloads),
+  or `winget install Nvidia.CUDA`. You also need the **Visual Studio 2022 Build
+  Tools with the "Desktop development with C++" workload** — `nvcc` uses MSVC as
+  its host compiler and will not work without it, and current CUDA versions do
+  not support VS 2019. Install the build tools *first*:
+  `winget install Microsoft.VisualStudio.2022.BuildTools --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"`.
+  Open a new terminal afterwards so it picks up `CUDA_PATH` and the new `PATH`.
 - **Linux:** your distribution's `nvidia-cuda-toolkit` package, or NVIDIA's
   repository for a current version.
 

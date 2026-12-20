@@ -166,7 +166,7 @@ cargo run  -p rust-cudarc --release
 ```
 
 ```
-GPU: NVIDIA GeForce RTX 3060
+GPU: NVIDIA GeForce RTX 3070 Laptop GPU
 c[12345] = 37035 (expected 37035)
 PASS
 ```

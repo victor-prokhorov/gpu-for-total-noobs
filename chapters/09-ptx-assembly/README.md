@@ -237,10 +237,14 @@ ctest --test-dir build -C Release -R 09 --output-on-failure
 ```
 
 ```
-Loaded 2134 bytes of PTX from .../chapters/09-ptx-assembly/add.ptx
+Loaded 2193 bytes of PTX from .../chapters/09-ptx-assembly/add.ptx
 c[777] = 777.5 (expected 777.5)
 PASS
 ```
+
+On Windows the link step prints `LNK4098: defaultlib 'LIBCMT' conflicts with use
+of other libs`. That comes from mixing the driver import library with the
+toolkit's runtime; it is harmless here.
 
 ## Reference
 

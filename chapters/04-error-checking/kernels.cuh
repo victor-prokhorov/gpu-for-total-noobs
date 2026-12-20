@@ -15,3 +15,13 @@ cudaError_t tryFill(int* d_out, int n, int blocks, int threads) {
     return cudaDeviceSynchronize();            // did the kernel run OK?
 }
 // [/snippet]
+
+// [snippet:isbad]
+// Which code you get for an impossible launch depends on the CUDA version:
+// older toolkits say cudaErrorInvalidConfiguration, CUDA 13.3 says
+// cudaErrorInvalidValue ("invalid argument"). Either way it is not success.
+// Check for "an error was reported", not for one exact code.
+bool isBadLaunch(cudaError_t err) {
+    return err == cudaErrorInvalidConfiguration || err == cudaErrorInvalidValue;
+}
+// [/snippet]

@@ -165,13 +165,16 @@ ctest --test-dir build -C Release -R 08 --output-on-failure
 
 ```
 1024x1024 matrices, 2.1 GFLOP of work
-naive :   4.912 ms    437.4 GFLOP/s
-tiled :   1.783 ms   1204.6 GFLOP/s
+naive :   2.826 ms    760.0 GFLOP/s
+tiled :   2.179 ms    985.5 GFLOP/s
 PASS
 ```
 
-(Your numbers will differ; what should hold on any GPU is that tiled is clearly
-faster for identical arithmetic.)
+(Measured on an RTX 3070 Laptop. Your numbers will differ; what should hold on
+any GPU is that tiled is faster for identical arithmetic. The gap here is 1.3x
+rather than the 2-4x you might expect, because at N=1024 the naive version's
+re-reads largely fit in L2 cache — the advantage of tiling grows with N and
+matters far more on a GPU with less cache per SM.)
 
 ## Try it yourself
 
@@ -191,10 +194,10 @@ times faster again than the tiled version above. The point of writing it by hand
 is to understand *why* the library is fast, so you can tell when your own kernel
 is leaving performance on the table.
 
-| what you wrote | typical GFLOP/s on a mid-range GPU |
+| what you wrote | GFLOP/s, RTX 3070 Laptop, N=1024 |
 |---|---|
-| naive | ~300-900 |
-| tiled | ~1,000-3,000 |
+| naive | 760 |
+| tiled | 986 |
 | cuBLAS SGEMM | ~10,000-30,000 |
 | cuBLAS with Tensor Cores (TF32/FP16) | 5-10x that again |
 

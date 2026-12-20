@@ -38,7 +38,7 @@ extern "C" __global__ void add(const float* a, const float* b, float* c, int n) 
 `_Z3addPKfS0_Pfi` and `load_function("add")` fails.
 
 **NVRTC** is NVIDIA's compiler as a shared library: it turns that string into
-PTX at runtime, so you do not need `nvcc` at build time and you can generate
+PTX (chapter 09's virtual assembly) while your program runs, so you do not need `nvcc` at build time and you can generate
 kernels from your program (which is exactly how projects like Candle do fused
 kernels).
 
@@ -83,9 +83,15 @@ default stream without saying so.
     }                                                           // cudaFree x3 happens here
 ```
 
+`LaunchConfig::for_num_elems` is cudarc's convenience helper and picks blocks of
+1024 threads, rather than the 256 that chapters 02-03 used. For a kernel limited
+by memory bandwidth it makes no measurable difference; for anything using shared
+memory, set the config's fields yourself.
+
 What Rust buys you here:
 
-- **No `cudaFree`.** `CudaSlice` frees its GPU allocation on `Drop`. Leaking
+- **No `cudaFree`.** `CudaSlice` frees its GPU allocation when it goes out of
+  scope (Rust's `Drop`, the same mechanism as a C++ destructor). Leaking
   device memory, the most common CUDA bug in long-running programs, needs effort.
 - **No silent error codes.** Every call returns `Result`; `?` propagates it.
   There is no equivalent of forgetting to wrap a call in `CHECK`.
@@ -152,9 +158,17 @@ fn binary_prints_pass() {
 
 ## Run it
 
+From the repository root:
+
 ```
 cargo test -p rust-cudarc
 cargo run  -p rust-cudarc --release
+```
+
+```
+GPU: NVIDIA GeForce RTX 3060
+c[12345] = 37035 (expected 37035)
+PASS
 ```
 
 Needs the CUDA toolkit installed (cudarc asks `nvcc --version` at build time to

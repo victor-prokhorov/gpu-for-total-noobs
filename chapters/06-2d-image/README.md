@@ -9,11 +9,12 @@ pure convenience for data that is naturally 2D (images, matrices) or 3D
 (volumes, simulations).
 
 ```
-   dim3 threads(16, 16);        // 256 threads arranged 16 x 16
+   dim3 threads(16, 16);        // one block: 256 threads arranged 16 x 16
    dim3 blocks(40, 30);         // 1200 blocks arranged 40 x 30
    invert<<<blocks, threads>>>(...);     // 307,200 threads = one per pixel
 
-   image 640 x 480                     one block = 16 x 16 pixels
+   image 640 x 480                  one block = 16 x 16 threads,
+                                    covering 16 x 16 pixels
    ┌──────┬──────┬─────┬──────┐        ┌──────────────────┐
    │ b0,0 │ b1,0 │ ... │b39,0 │        │ t0,0  ...   t15,0│
    ├──────┼──────┼─────┼──────┤        │   .           .  │
@@ -40,7 +41,7 @@ __global__ void invert(unsigned char* img, int width, int height) {
 ```
 
 **Memory is still one-dimensional.** `dim3` only changes how threads are
-numbered; the image is a flat array, and you index it with
+numbered; the image is one flat array, and you index it with
 `i = y * width + x`. Getting this backwards (`x * height + y`) is the classic
 bug: the image comes out transposed, or garbled if it isn't square.
 
@@ -62,7 +63,7 @@ std::vector<unsigned char> invertOnGpu(const std::vector<unsigned char>& img, in
     CHECK(cudaMalloc(&d_img, bytes));
     CHECK(cudaMemcpy(d_img, img.data(), bytes, cudaMemcpyHostToDevice));
 
-    dim3 threads(16, 16);                            // a 16x16 tile = 256 threads
+    dim3 threads(16, 16);                            // a 16x16 block of threads = 256
     dim3 blocks((w + threads.x - 1) / threads.x,     // tiles across
                 (h + threads.y - 1) / threads.y);    // tiles down
     invert<<<blocks, threads>>>(d_img, w, h);
@@ -107,13 +108,26 @@ both the right edge and the bottom edge, and both guards are exercised.
 
 ## Run it
 
+From the repository root:
+
 ```
 ctest --test-dir build -C Release -R 06 --output-on-failure
 ./build/06-2d-image        # writes before.pgm and after.pgm
 ```
 
-PGM is the simplest image format there is (a text header, then raw bytes).
-Open the two files in GIMP, IrfanView, or VS Code with a PBM/PGM extension.
+The demo prints:
+
+```
+grid of 40x30 blocks, each 16x16 threads
+wrote before.pgm and after.pgm
+PASS
+```
+
+The two images are written **into whatever directory you ran the program from**
+(so the repository root if you ran the command above; `build/` when CTest runs
+it). PGM is the simplest image format there is: a short text header, then one
+byte per pixel. Open the files in GIMP, IrfanView, or VS Code with a PBM/PGM
+extension.
 
 ## Try it yourself
 

@@ -14,12 +14,17 @@ int main() {
     double cpuMs = std::chrono::duration<double, std::milli>(stop - start).count();
     // [/snippet]
 
-    addTimed(a.data(), b.data(), c.data(), 1024);   // warm-up: first CUDA call pays setup cost
-    Timings t = addTimed(a.data(), b.data(), c.data(), n);
+    // [snippet:warmup]
+    addTimed(a.data(), b.data(), c.data(), 1024);   // warm-up: pays the one-time setup cost
+    Timings t = addTimed(a.data(), b.data(), c.data(), n);   // the measurement
+    // [/snippet]
 
     int errors = 0;
     for (int i = 0; i < n; i++) if (c[i] != ref[i]) errors++;
+    // [snippet:bandwidth]
+    // 3 arrays touched: a and b read, c written
     double gbps = 3.0 * n * sizeof(float) / (t.kernel / 1e3) / 1e9;
+    // [/snippet]
 
     printf("CPU loop        : %8.3f ms\n", cpuMs);
     printf("GPU copy in     : %8.3f ms\n", t.copyIn);

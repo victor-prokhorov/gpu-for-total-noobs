@@ -1,3 +1,4 @@
+# [snippet:all]
 [package]
 name = "kernel"
 version = "0.1.0"
@@ -13,3 +14,4 @@ panic = "abort"
 
 [profile.dev]
 panic = "abort"
+# [/snippet]

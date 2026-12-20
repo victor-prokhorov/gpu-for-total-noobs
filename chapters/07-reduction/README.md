@@ -5,14 +5,16 @@
 ## Why this is hard
 
 One thread per element is easy when each element has its own output. A sum has
-*one* output that 16M threads all want to write. Two new tools:
+*one* output that 16M threads all want to write. Three new tools:
 
 - **`atomicAdd(ptr, v)`** — a read-modify-write that no other thread can
   interleave with. Without it, two threads doing `*p += 1` can both read 5,
   both write 6, and one update is lost.
-- **`__shared__` memory** — a small (48-228 KB) scratchpad per block, roughly
-  100x lower latency than global VRAM. The threads of one block share it;
-  other blocks cannot see it.
+- **`__shared__` memory** — a small scratchpad on the chip itself, roughly 100x
+  lower latency than the GPU's main memory. The threads of one block share it;
+  other blocks cannot see it. A block gets **48 KB** by default (recent chips
+  have 100-228 KB per SM available, but going above 48 KB in one block needs an
+  explicit `cudaFuncSetAttribute` opt-in).
 - **`__syncthreads()`** — a barrier. Every thread of the block waits until all
   have arrived. You need it before reading what other threads wrote.
 
@@ -64,21 +66,61 @@ One atomic per *block* instead of per element: 65,536 instead of 16,777,216.
 
 ### The tree, with a block of 8
 
+Each round, the lower half of the array absorbs the upper half. Everything above
+the line that round is dead afterwards and never read again.
+
 ```
-   s[]  3   1   4   1   5   9   2   6
-        │   │   │   │   ╱   ╱   ╱   ╱     stride 4: s[i] += s[i+4]
-        ▼   ▼   ▼   ▼
-        8  10   6   7   .   .   .   .
-        │   │   ╱   ╱                     stride 2: s[i] += s[i+2]
-        ▼   ▼
-       14  17   .   .
-        │   ╱                             stride 1: s[i] += s[i+1]
-        ▼
-       31
+   index    0    1    2    3    4    5    6    7
+   s[]      3    1    4    1    5    9    2    6
+            └────┴────┴────┴────┘    │    │    │    stride 4:
+                 s[0]+=s[4]  s[1]+=s[5]  s[2]+=s[6]  s[3]+=s[7]
+
+   s[]      8   10    6    7    ·    ·    ·    ·    (4..7 now dead)
+            └────┴────┘                            stride 2:
+                 s[0]+=s[2]   s[1]+=s[3]
+
+   s[]     14   17    ·    ·                        (2..3 now dead)
+            └────┘                                 stride 1:
+                 s[0]+=s[1]
+
+   s[]     31                          <- thread 0 atomicAdds this to the total
 ```
 
 log2(256) = 8 rounds instead of 256 sequential adds, and half the threads drop
 out each round.
+
+## Launching it
+
+Dynamic shared memory means the size is a **third `<<<>>>` argument**, in bytes:
+
+<!-- snippet: kernels.cuh#host -->
+```cpp
+// `threads` must be a power of two (the tree halves the stride each round).
+unsigned long long sumOnGpu(const std::vector<int>& v, Method m, float* ms = nullptr,
+                            int threads = BLOCK) {
+    int n = (int)v.size();
+    int* d_in; unsigned long long* d_total;
+    CHECK(cudaMalloc(&d_in, n * sizeof(int)));
+    CHECK(cudaMalloc(&d_total, sizeof(unsigned long long)));
+    CHECK(cudaMemcpy(d_in, v.data(), n * sizeof(int), cudaMemcpyHostToDevice));
+    CHECK(cudaMemset(d_total, 0, sizeof(unsigned long long)));
+
+    cudaEvent_t a, b; CHECK(cudaEventCreate(&a)); CHECK(cudaEventCreate(&b));
+    int blocks = (n + threads - 1) / threads;
+    CHECK(cudaEventRecord(a));
+    if (m == Method::Atomic) {
+        sumAtomic<<<blocks, threads>>>(d_in, d_total, n);
+    } else {
+        // third <<<>>> argument = bytes of dynamic shared memory per block
+        sumShared<<<blocks, threads, threads * sizeof(unsigned long long)>>>(d_in, d_total, n);
+    }
+    CHECK(cudaGetLastError());
+    CHECK(cudaEventRecord(b)); CHECK(cudaEventSynchronize(b));
+    if (ms) CHECK(cudaEventElapsedTime(ms, a, b));
+```
+
+(The `float* ms` parameter is an optional out-parameter for the kernel time; the
+tests below pass `nullptr` when they do not care.)
 
 ## The bug this chapter exists to teach
 
@@ -129,10 +171,29 @@ that the fast version matches it.
 
 ## Run it
 
+From the repository root:
+
 ```
 ctest --test-dir build -C Release -R 07 --output-on-failure
 ./build/07-reduction       # compare the two timings
 ```
+
+```
+expected              : 830471520
+v1 atomic per element : 830471520    1.981 ms
+v2 shared memory tree : 830471520    0.734 ms
+PASS
+```
+
+## Try it yourself
+
+1. Delete the `__syncthreads()` **inside** the loop and run the tests twenty
+   times. Most runs pass. That is the lesson.
+2. Move the remaining `__syncthreads()` inside the `if (tid < stride)`. Now only
+   some threads of the block reach the barrier — the result is undefined, and on
+   most GPUs the kernel hangs or returns nonsense.
+3. Run `compute-sanitizer --tool racecheck ./build/07-reduction` on the broken
+   version and read what it reports.
 
 ## Going further
 

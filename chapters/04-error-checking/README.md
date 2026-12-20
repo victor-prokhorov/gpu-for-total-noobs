@@ -116,14 +116,38 @@ TEST(zero_blocks_is_reported) {
 
 - `compute-sanitizer ./your_program` — the GPU's valgrind. Catches out-of-bounds
   writes and races that `CHECK` cannot. Slow, but it finds the real bug.
+  Ships with the CUDA toolkit; nothing to install.
+- `cuda-gdb` — breakpoints inside kernels. Also with the toolkit.
 - `nsys profile ./your_program` and `ncu ./your_program` — NVIDIA's timeline and
-  kernel profilers, when you get to chapter 08 and want to know *why* it's slow.
-- `cuda-gdb` — breakpoints inside kernels.
+  kernel profilers, for when you reach chapter 08 and want to know *why* it's
+  slow. These are **separate downloads** (Nsight Systems / Nsight Compute), and
+  `ncu` needs root or a driver setting on Linux to read hardware counters.
 
 ## Run it
 
+From the repository root:
+
 ```
 ctest --test-dir build -C Release -R 04 --output-on-failure
+```
+
+`./build/04-error-checking` prints your GPU's details, then deliberately fails
+a launch, then succeeds. The first block is whatever card you have — this is an
+RTX 3060 for illustration:
+
+```
+GPU: NVIDIA GeForce RTX 3060
+  compute capability : 8.6
+  SMs (cores groups) : 28
+  max threads/block  : 1024
+  memory             : 12.9 GB
+
+Launching with 2048 threads per block (limit is 1024)...
+cudaGetLastError says: invalid configuration argument
+
+Launching correctly...
+out[999] = 999
+PASS
 ```
 
 Next: [chapter 05 — is the GPU actually faster?](../05-timing/README.md)

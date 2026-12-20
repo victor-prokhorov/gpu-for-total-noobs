@@ -19,7 +19,7 @@
    │ 5. a fast on-chip scratchpad you manage by hand             │
    └─────────────────────────────────────────────────────────────┘
       CUDA, HIP, MUSA and SYCL spell this almost identically.
-      Ascend C and BANG C change step 1-3 substantially.
+      Ascend C and BANG C change steps 1-3 substantially.
 ```
 
 ---
@@ -99,13 +99,17 @@ instructions, and anything that leans on cuBLAS/cuDNN behaviour.
 
 ### Camp 2 — a different model
 
-**Huawei — Ascend C (CANN).** Ascend NPUs are not SIMT GPUs. There is no grid of
-scalar threads indexing an array; there are a few dozen **AI Cores**, each with
-vector and matrix units and explicit on-chip buffers, and you write a *pipeline*.
+**Huawei — Ascend C (CANN).** Ascend NPUs are not **SIMT** machines — SIMT
+("single instruction, multiple threads") being NVIDIA's model from chapters
+01-08: one program, thousands of threads, each working out its own index. Here
+there is no grid of scalar threads indexing an array; there are a few dozen
+**AI Cores**, each with vector and matrix units and explicit on-chip buffers,
+and you write a *pipeline*.
 A kernel is `extern "C" __global__ __aicore__ void ...`, and the canonical
 structure of the official Add sample is a class with `Init` / `Process` and three
 stages — `CopyIn`, `Compute`, `CopyOut` — that move data global → local queue →
-compute → back, with double buffering across tiles. Launch is
+compute → back, with double buffering across tiles (while one tile is being
+computed, the next is already being fetched). Launch is
 `kernel<<<blockDim, nullptr, stream>>>(...)`, where `blockDim` means *AI cores*,
 not threads.
 
@@ -123,12 +127,14 @@ and the Apache-2.0 sample
 **Cambricon — BANG C.** MLU accelerators, compiler `cncc`, sources `.mlu`,
 runtime `cnrt` (`cnrtMalloc`, `cnrtInvokeKernel`). Kernels are marked
 `__mlu_entry__`; on-chip buffers are declared `__nram__`; you move data yourself
-with `__memcpy(..., GDRAM2NRAM)` and `NRAM2GDRAM`; the work split uses
+with `__memcpy(..., GDRAM2NRAM)` and `NRAM2GDRAM` — explicit **DMA**, a copy
+engine shifting a block of memory while the cores do something else; the work split uses
 `taskId`/`taskDim` (`for (int i = taskId; i < m; i += taskDim)`); and the
 arithmetic is whole-buffer intrinsics such as
 `__bang_add(out, a, b, SEG)` rather than per-element statements.
 
-Again: explicit DMA plus vector intrinsics, not SIMT threads. Source:
+Again: explicit block copies plus whole-buffer vector operations, not a grid of
+indexing threads. Source:
 [Cambricon BANG C material on the vendor forum](https://forum.cambricon.com/uploadfile/user/file/20220225/1645760884854539.pdf).
 
 ### What this means for you

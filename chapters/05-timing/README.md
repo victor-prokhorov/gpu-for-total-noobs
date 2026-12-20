@@ -43,8 +43,16 @@ Timings addTimed(const float* h_a, const float* h_b, float* h_c, int n) {
 ```
 
 Always do one **warm-up** launch first. The very first CUDA call in a process
-initialises the driver and JIT-compiles your kernel — tens to hundreds of
-milliseconds that have nothing to do with your code.
+initialises the driver and compiles your kernel for this exact GPU
+(*just-in-time*, at program start rather than at build time) — tens to hundreds
+of milliseconds that have nothing to do with your code. `main.cu` does it like
+this, and this is why the snippet above has no warm-up of its own:
+
+<!-- snippet: main.cu#warmup -->
+```cpp
+    addTimed(a.data(), b.data(), c.data(), 1024);   // warm-up: pays the one-time setup cost
+    Timings t = addTimed(a.data(), b.data(), c.data(), n);   // the measurement
+```
 
 ## What you will see
 
@@ -59,10 +67,11 @@ Roughly, on any desktop machine, for 16M floats:
                  the GPU "wins" only if you ignore the copies
 ```
 
-The kernel is 30x faster than the CPU. The whole operation is not. For
+The kernel is ~30x faster than the CPU. The whole operation is not. For
 `c = a + b` the GPU reads 8 bytes and writes 4 to do **one** addition, so it is
-entirely limited by memory bandwidth, and the PCIe bus between CPU and GPU is
-10-30x slower than the GPU's own memory.
+entirely limited by memory bandwidth — and **PCIe**, the slot the graphics card
+plugs into and the only road between CPU memory and GPU memory, is 10-30x slower
+than the GPU's own memory.
 
 ## Arithmetic intensity: the number that decides everything
 
@@ -81,6 +90,17 @@ The practical rule that follows: **keep data on the GPU**. Copy once, run many
 kernels, copy the answer back. A pipeline of 20 kernels pays the PCIe cost once.
 
 ## Bandwidth as a sanity check
+
+The demo prints GB/s, computed like this:
+
+<!-- snippet: main.cu#bandwidth -->
+```cpp
+    // 3 arrays touched: a and b read, c written
+    double gbps = 3.0 * n * sizeof(float) / (t.kernel / 1e3) / 1e9;
+```
+
+The `3` is the three arrays: `a` and `b` are read, `c` is written — the same 12
+bytes per addition as above.
 
 The integration test prints GB/s. Compare it to your GPU's **memory bandwidth**, which is on the card's spec sheet
 (`nvidia-smi -q -d MEMORY` shows capacity and usage, not bandwidth, so it is no
@@ -116,9 +136,23 @@ for you to read rather than asserting on them.
 
 ## Run it
 
+From the repository root:
+
 ```
 ctest --test-dir build -C Release -R 05 --output-on-failure
 ./build/05-timing          # read the actual numbers
+```
+
+The demo prints something in this shape (your numbers will differ a lot — that
+is the point of running it):
+
+```
+CPU loop        :   28.412 ms
+GPU copy in     :   11.003 ms
+GPU kernel      :    1.142 ms   <- the actual compute (176 GB/s)
+GPU copy out    :    5.517 ms
+GPU total       :   17.662 ms
+PASS
 ```
 
 Next: [chapter 06 — 2D grids](../06-2d-image/README.md)

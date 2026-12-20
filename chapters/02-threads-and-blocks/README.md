@@ -51,7 +51,7 @@ you will ever write starts with that line.
 ## Why blocks exist at all
 
 A GPU is built of **SMs** (streaming multiprocessors) — think of them as
-independent cores, 20 to 150 of them. One block runs entirely on one SM, and
+near-independent cores, 20 to 150 of them. One block runs entirely on one SM, and
 the threads of a block can talk to each other through fast shared memory
 (chapter 07). Threads in *different* blocks cannot, and the blocks may run in
 any order, on any SM, even at different times. That is what lets the same
@@ -100,8 +100,21 @@ TEST(shape_changes_but_coverage_does_not) {
 
 ## Run it
 
+From the repository root:
+
 ```
 ctest --test-dir build -C Release -R 02 --output-on-failure
+```
+
+`./build/02-threads-and-blocks` prints the 12 threads (in some order) and then
+`PASS`:
+
+```
+block 1, thread 0  ->  global index  4
+block 1, thread 1  ->  global index  5
+...
+block 2, thread 3  ->  global index 11
+PASS
 ```
 
 Note the printed lines are **not** in order. Threads run in parallel, there is

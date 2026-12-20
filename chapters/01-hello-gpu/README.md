@@ -30,6 +30,11 @@ __global__ void hello() {
 }
 ```
 
+`CHECK(...)` in the next snippet is a macro from
+[`chapters/common/check.h`](../common/check.h): it runs the call, and if CUDA
+reports a failure it prints the file and line and exits. Chapter 04 is about why
+every single CUDA call needs it. Take it on faith until then.
+
 A kernel cannot return a value. There is no `return 42` to the CPU, because
 there are many threads and no single answer. Instead it **writes into GPU memory**,
 and the CPU copies that back:
@@ -84,19 +89,45 @@ TEST(gpu_writes_42) {
 
 ## Run it
 
+From the **repository root** (not from this directory):
+
 ```
 cmake -B build
 cmake --build build --config Release
 ctest --test-dir build -C Release -R 01 --output-on-failure
 ```
 
-Or just `./build/01-hello-gpu` (on Windows: `.\build\Release\01-hello-gpu.exe`).
+What you should see (the timings will differ):
+
+```
+    Start 1: 01-hello-gpu.unit
+1/2 Test #1: 01-hello-gpu.unit ................   Passed    0.21 sec
+    Start 2: 01-hello-gpu.integration
+2/2 Test #2: 01-hello-gpu.integration .........   Passed    0.19 sec
+
+100% tests passed, 0 tests failed out of 2
+```
+
+To watch the program itself, run the binary. On Linux that is
+`./build/01-hello-gpu`; on Windows (and with any multi-config generator) the
+binaries land in a subdirectory: `.\build\Release\01-hello-gpu.exe`. It prints:
+
+```
+Hello from the CPU!
+Hello from the GPU!
+The GPU says the answer is 42
+PASS
+```
+
+`PASS` on the last line is what the integration test looks for — every chapter's
+demo ends that way.
 
 ## Try it yourself
 
 1. Delete `cudaDeviceSynchronize()`. Does the GPU line still appear? (Often not.)
 2. Change `hello<<<1, 1>>>()` to `hello<<<1, 5>>>()`. How many lines? That is chapter 02.
 3. Make `writeAnswer` write `threadIdx.x` instead of `42` and launch it with
-   `<<<1, 32>>>`. What ends up in `*out`? (Any of them. Welcome to races.)
+   `<<<1, 32>>>`. What ends up in `*out`? The last thread to write wins, and
+   *which* thread that is, is undefined — chapter 07 is about exactly this.
 
 Next: [chapter 02 — threads and blocks](../02-threads-and-blocks/README.md)

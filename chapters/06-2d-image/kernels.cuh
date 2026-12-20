@@ -20,7 +20,7 @@ std::vector<unsigned char> invertOnGpu(const std::vector<unsigned char>& img, in
     CHECK(cudaMalloc(&d_img, bytes));
     CHECK(cudaMemcpy(d_img, img.data(), bytes, cudaMemcpyHostToDevice));
 
-    dim3 threads(16, 16);                            // a 16x16 tile = 256 threads
+    dim3 threads(16, 16);                            // a 16x16 block of threads = 256
     dim3 blocks((w + threads.x - 1) / threads.x,     // tiles across
                 (h + threads.y - 1) / threads.y);    // tiles down
     invert<<<blocks, threads>>>(d_img, w, h);

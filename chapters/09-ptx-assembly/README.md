@@ -14,6 +14,9 @@
          what this chapter writes   └─ what `cuobjdump -sass` shows you
 ```
 
+("ISA" = instruction set architecture: the list of instructions a processor
+understands.)
+
 - **PTX** (Parallel Thread eXecution) is a *virtual* instruction set. It is
   documented, textual, stable across GPU generations, and the thing you can
   actually write. Infinite virtual registers, no instruction scheduling.
@@ -22,8 +25,8 @@
   writing it. Even hand-tuned libraries go through PTX or a patched assembler.
 
 A `.cubin` stores SASS for the architectures it was built for, plus optionally
-PTX. When you run on a newer GPU with no matching SASS, the driver JIT-compiles
-the embedded PTX. That is why PTX is what gets shipped.
+PTX. When you run on a newer GPU with no matching SASS, the driver compiles the
+embedded PTX right then, as the program loads — *just in time*. That is why PTX is what gets shipped.
 
 ## The hand-written kernel
 
@@ -102,7 +105,15 @@ Read the whole annotated file: [`add.ptx`](add.ptx).
 ## Loading PTX at runtime
 
 `nvcc` cannot link a `.ptx` file, so you load it with the **driver API** (`cu*`
-functions) instead of the runtime API (`cuda*`). Same hardware, lower level:
+functions) instead of the runtime API (`cuda*`). Same hardware, lower level.
+Two build-system details that the code depends on:
+
+- it needs `#include <cuda.h>` and must link the driver library — in CMake
+  `target_link_libraries(... CUDA::cuda_driver)`, by hand `-lcuda`. This is the
+  only chapter in the course that needs it (`CMakeLists.txt` passes it for 09
+  alone);
+- the path to `add.ptx` comes from `-DCHAPTER_DIR=...`, which the CMake file
+  injects, so the program can find the file wherever the build happens to run.
 
 <!-- snippet: kernels.cuh#load -->
 ```cpp
@@ -199,9 +210,17 @@ for the one instruction the compiler won't emit:
 __device__ float fast_rcp(float x) {
     float r;
     asm("rcp.approx.f32 %0, %1;" : "=f"(r) : "f"(x));
+    //   └─ the PTX           │       │        └─ inputs, after the 2nd colon
+    //   %0 = first operand   │       └─ outputs, after the 1st colon
+    //   %1 = second operand  │          "=f" : written by the instruction,
+    //   (numbered in the     │                 in a 32-bit float register
+    //    order declared)     └─ "f"  : read, 32-bit float register
     return r;
 }
 ```
+
+(The constraint letters are the same idea as GCC's inline assembly: `f` = 32-bit
+float register, `r` = 32-bit integer, `l` = 64-bit, `=` = written not read.)
 
 Real uses: `cp.async` for overlapping loads with compute, `mma.sync` /
 `wgmma` for Tensor Cores, `prefetch`, cache-control hints like
@@ -210,8 +229,17 @@ of inline-PTX intrinsics at the core.
 
 ## Run it
 
+From the repository root:
+
 ```
 ctest --test-dir build -C Release -R 09 --output-on-failure
+./build/09-ptx-assembly
+```
+
+```
+Loaded 2134 bytes of PTX from .../chapters/09-ptx-assembly/add.ptx
+c[777] = 777.5 (expected 777.5)
+PASS
 ```
 
 ## Reference

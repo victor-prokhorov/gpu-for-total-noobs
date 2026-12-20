@@ -19,6 +19,53 @@ is `#![no_std]`: no OS, no heap, no `std::vec`, no panicking with a message.
 
 ## The GPU crate
 
+Three things have to be at the top of the file, and all three are mandatory:
+
+<!-- snippet: kernel/src/lib.rs#preamble -->
+```rust
+#![no_std]                                    // no OS, no heap on the GPU
+#![feature(abi_ptx, stdarch_nvptx)]           // nightly-only: GPU kernel ABI + intrinsics
+
+use core::arch::nvptx::{_block_dim_x, _block_idx_x, _thread_idx_x};
+
+#[panic_handler]
+fn panic(_: &core::panic::PanicInfo) -> ! {
+    loop {}   // a GPU thread has nowhere to report a panic to
+}
+```
+
+`#![no_std]` because there is no operating system on the GPU: no heap, no
+`std::vec`, no `println!`. `abi_ptx` is the kernel calling convention and
+`stdarch_nvptx` the thread-index intrinsics (an *intrinsic* being a function
+that compiles to one specific machine instruction rather than to a call); both
+are nightly-only, which is why this chapter needs nightly Rust. And because
+`#![no_std]` removes the standard library's panic handler, you must supply one —
+there is nothing sensible for a GPU thread to do with a panic, so it spins.
+
+`Cargo.toml` needs two unusual settings:
+
+<!-- snippet: kernel/Cargo.toml#all -->
+```toml
+[package]
+name = "kernel"
+version = "0.1.0"
+edition = "2021"
+
+# Built for the GPU (target nvptx64-nvidia-cuda), never for your CPU.
+[lib]
+crate-type = ["cdylib"]
+
+[profile.release]
+opt-level = 3
+panic = "abort"
+
+[profile.dev]
+panic = "abort"
+```
+
+`cdylib` because the output is a loadable module, not a Rust library to link
+against, and `panic = "abort"` because stack unwinding does not exist on the GPU.
+
 <!-- snippet: kernel/src/lib.rs#index -->
 ```rust
 /// blockIdx.x * blockDim.x + threadIdx.x, same as in CUDA C.
@@ -185,6 +232,10 @@ upgrade nightly.
 
 ## Setup
 
+This chapter needs everything the earlier ones needed (NVIDIA driver, CUDA
+toolkit, and a GPU for the two tests that launch kernels) **plus** nightly Rust
+with two extra components and the PTX target:
+
 ```
 rustup toolchain install nightly
 rustup +nightly target add nvptx64-nvidia-cuda
@@ -199,8 +250,20 @@ cargo test
 cargo run -p rust-kernel-host --release
 ```
 
-This chapter is **excluded from the top-level workspace** on purpose, so that
-`cargo test` at the repo root does not demand nightly from everybody.
+This is the one chapter whose commands run from its own directory: it is
+**excluded from the top-level workspace** on purpose, so that `cargo test` at
+the repository root does not demand nightly from everybody.
+
+```
+add  : c[777] = 777.5
+saxpy: y[777] = 2331.5
+PASS
+```
+
+If the build fails with "building the GPU kernel crate failed", the nightly
+setup above is incomplete — run the three `rustup` commands and try again. A
+newer nightly occasionally breaks the PTX target; the
+`rust_kernels_are_in_the_ptx` test is the one that tells you.
 
 ## Honest limitations
 

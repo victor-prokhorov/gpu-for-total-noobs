@@ -1,8 +1,15 @@
 //! GPU kernels written in Rust. Compiled to PTX, loaded by the host crate.
+// [snippet:preamble]
 #![no_std]                                    // no OS, no heap on the GPU
 #![feature(abi_ptx, stdarch_nvptx)]           // nightly-only: GPU kernel ABI + intrinsics
 
 use core::arch::nvptx::{_block_dim_x, _block_idx_x, _thread_idx_x};
+
+#[panic_handler]
+fn panic(_: &core::panic::PanicInfo) -> ! {
+    loop {}   // a GPU thread has nowhere to report a panic to
+}
+// [/snippet]
 
 // [snippet:index]
 /// blockIdx.x * blockDim.x + threadIdx.x, same as in CUDA C.
@@ -36,8 +43,3 @@ pub unsafe extern "ptx-kernel" fn saxpy(alpha: f32, x: *const f32, y: *mut f32, 
     }
 }
 // [/snippet]
-
-#[panic_handler]
-fn panic(_: &core::panic::PanicInfo) -> ! {
-    loop {}
-}

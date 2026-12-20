@@ -38,10 +38,14 @@ fn add(@builtin(global_invocation_id) id: vec3<u32>) {
 
 ### WGSL ↔ CUDA dictionary
 
+WebGPU renamed almost everything. "Workgroup" is its word for a block of
+threads, and "invocation" for a thread.
+
 | CUDA | WGSL |
 |---|---|
 | `__global__ void add(...)` | `@compute @workgroup_size(256) fn add(...)` |
-| block of threads | **workgroup** |
+| block (of threads) | **workgroup** |
+| thread | **invocation** |
 | `blockDim.x` | the number in `@workgroup_size(256)` — fixed at compile time |
 | `blockIdx.x * blockDim.x + threadIdx.x` | `@builtin(global_invocation_id).x` |
 | `threadIdx.x` | `@builtin(local_invocation_id).x` |
@@ -194,9 +198,17 @@ no header files and no compiler in your build, that test is worth a lot.
 
 ## Run it
 
+From the repository root:
+
 ```
 cargo test -p wgpu-any-gpu
 cargo run  -p wgpu-any-gpu --release
+```
+
+```
+GPU: NVIDIA GeForce RTX 3060 (vendor id 0x10de, via Vulkan)
+c[12345] = 37035 (expected 37035)
+PASS
 ```
 
 The binary prints the adapter it found and which backend it went through, so

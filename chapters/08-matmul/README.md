@@ -35,21 +35,37 @@ different threads. The data is tiny; the traffic is enormous.
 The fix: the threads of a block need overlapping data, so let them load it
 **once** into shared memory and share.
 
-```
-          B                        C = A x B,  block computes one 16x16 tile of C
-      ┌───┬───┬───┐
-      │   │tB │   │  ← tile of B loaded into __shared__
-      └───┴───┴───┘
-   A  ┌───┐              C ┌───┬───┬───┐
-      │tA │ ← tile of A    │   │ ■ │   │ ← this block's 16x16 output tile
-      └───┘                └───┴───┴───┘
-       ▲  ▲
-       │  └─ each of the 256 threads loads exactly ONE element of tA and one of tB
-       └──── then all 256 threads read the whole 16x16 tile 16 times from shared
+One block (16x16 threads) owns one 16x16 square of C, shaded ■ below. To compute
+it, the block sweeps along the shared `k` direction: rightwards across A,
+downwards through B, one 16x16 tile at a time.
 
-   step t = 0:   tA = A[rows, 0:16]    tB = B[0:16, cols]
-   step t = 1:   tA = A[rows, 16:32]   tB = B[16:32, cols]      ... accumulate
 ```
+                            B  (N x N)
+                      ┌──────────────────┐
+                      │ ░░░░             │  t=0  ─┐
+                      │ ░░░░             │        │ the block pulls tile t of B
+                      │ ░░░░             │        │ down this column strip
+          k ───────▶  │  ⋮               │        │
+                      └──────────────────┘        │
+                         │                        │
+       A  (N x N)        ▼         C = A x B  (N x N)
+   ┌──────────────────┐            ┌──────────────────┐
+ k │ ░░░░  ⋯           │  t=0       │   ■              │ ← this block's
+ │ │                  │            │                  │   16x16 square
+ ▼ │                  │   ──────▶  │                  │
+   │                  │            │                  │
+   └──────────────────┘            └──────────────────┘
+        ░░░░ = the 16x16 tile copied into __shared__ this step
+
+   step t = 0:   tA = A[my rows, 0:16 ]   tB = B[ 0:16, my cols]  ┐ accumulate
+   step t = 1:   tA = A[my rows, 16:32]   tB = B[16:32, my cols]  ┘ into sum
+   ...           until the whole k direction is covered
+```
+
+Inside one step: each of the block's 256 threads copies exactly **one** element
+of A and one of B into shared memory, they all wait at a barrier, and then each
+thread reads 16 values from `tA` and 16 from `tB` — all from shared memory
+instead of from the GPU's main memory.
 
 <!-- snippet: kernels.cuh#tiled -->
 ```cpp
@@ -140,10 +156,32 @@ for the rest.
 
 ## Run it
 
+From the repository root:
+
 ```
 ctest --test-dir build -C Release -R 08 --output-on-failure
 ./build/08-matmul
 ```
+
+```
+1024x1024 matrices, 2.1 GFLOP of work
+naive :   4.912 ms    437.4 GFLOP/s
+tiled :   1.783 ms   1204.6 GFLOP/s
+PASS
+```
+
+(Your numbers will differ; what should hold on any GPU is that tiled is clearly
+faster for identical arithmetic.)
+
+## Try it yourself
+
+1. Delete the **second** `__syncthreads()` and run the tests repeatedly. The
+   2x2 and identity tests still pass; the 100x100 comparison against the CPU
+   starts failing now and then. That is the race described above.
+2. Change `TILE` from 16 to 8 and to 32 and re-time. (32x32 = 1024 threads is
+   the maximum block size, and the shared arrays grow as TILE².)
+3. Time `matmulCpu` from `kernels.cuh` on a 1024x1024 matrix for the honest
+   CPU-versus-GPU comparison. Start it and go make coffee.
 
 ## Reality check
 

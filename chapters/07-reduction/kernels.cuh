@@ -39,6 +39,7 @@ __global__ void sumShared(const int* in, unsigned long long* total, int n) {
 enum class Method { Atomic, Shared };
 
 // Returns the sum; writes the kernel time (ms) to *ms if given.
+// [snippet:host]
 // `threads` must be a power of two (the tree halves the stride each round).
 unsigned long long sumOnGpu(const std::vector<int>& v, Method m, float* ms = nullptr,
                             int threads = BLOCK) {
@@ -61,6 +62,8 @@ unsigned long long sumOnGpu(const std::vector<int>& v, Method m, float* ms = nul
     CHECK(cudaGetLastError());
     CHECK(cudaEventRecord(b)); CHECK(cudaEventSynchronize(b));
     if (ms) CHECK(cudaEventElapsedTime(ms, a, b));
+
+    // [/snippet]
 
     unsigned long long total;
     CHECK(cudaMemcpy(&total, d_total, sizeof(total), cudaMemcpyDeviceToHost));

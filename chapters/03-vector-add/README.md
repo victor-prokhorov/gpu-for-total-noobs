@@ -112,14 +112,25 @@ guard exists for.
 
 ## Run it
 
+From the repository root:
+
 ```
 ctest --test-dir build -C Release -R 03 --output-on-failure
+```
+
+`./build/03-vector-add` prints:
+
+```
+1048576 elements, 4096 blocks of 256 threads
+c[12345] = 37035 (expected 37035)
+PASS
 ```
 
 ## Try it yourself
 
 1. Remove `if (i < n)` and run the 1000-element test. Does it still pass?
-   Run it ten times. (`compute-sanitizer ./build/03-vector-add` catches it.)
+   Run it ten times. (Chapter 04 introduces `compute-sanitizer`, which ships
+   with the CUDA toolkit and catches this kind of bug reliably.)
 2. Change 256 to 1, then to 1024. Does the result change? Does the time?
 3. Forget one `cudaMemcpy` and see what `c` contains. `cudaMalloc` does **not**
    zero the memory it gives you; it is whatever the last program left there.

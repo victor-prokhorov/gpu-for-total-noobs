@@ -68,6 +68,20 @@ cudaError_t tryFill(int* d_out, int n, int blocks, int threads) {
 }
 ```
 
+## Two kinds of error: the kind that clears, and the kind that sticks
+
+`cudaGetLastError()` returns the last error **and resets it**, so a second call
+returns `cudaSuccess`. That is fine for a rejected launch like the one above:
+nothing ran, nothing broke, and the next launch works.
+
+A kernel that *crashes* (an out-of-bounds write that hits an illegal address,
+say) is different. That error is **sticky**: the GPU context is now broken, and
+every CUDA call after it in this process fails with the same error, including
+`cudaMalloc` and `cudaMemcpy` calls that have nothing to do with the bug. The
+only cure is to restart the process. So when the *first* `CHECK` that fires is
+on an innocent-looking `cudaMemcpy`, the real culprit is usually the kernel
+launched just before it.
+
 ## Asking the GPU about itself
 
 <!-- snippet: main.cu#device_info -->
@@ -76,9 +90,9 @@ cudaError_t tryFill(int* d_out, int n, int blocks, int threads) {
     CHECK(cudaGetDeviceProperties(&prop, 0));
     printf("GPU: %s\n", prop.name);
     printf("  compute capability : %d.%d\n", prop.major, prop.minor);
-    printf("  SMs (cores groups) : %d\n", prop.multiProcessorCount);
+    printf("  SMs (core groups)  : %d\n", prop.multiProcessorCount);
     printf("  max threads/block  : %d\n", prop.maxThreadsPerBlock);
-    printf("  memory             : %.1f GB\n", prop.totalGlobalMem / 1e9);
+    printf("  memory             : %.1f GiB\n", prop.totalGlobalMem / (1024.0 * 1024 * 1024));
 ```
 
 Useful numbers: `multiProcessorCount` is how many SMs the chip has — each SM
@@ -161,9 +175,9 @@ a launch, then succeeds. The first block is whatever card you have:
 ```
 GPU: NVIDIA GeForce RTX 3070 Laptop GPU
   compute capability : 8.6
-  SMs (cores groups) : 40
+  SMs (core groups)  : 40
   max threads/block  : 1024
-  memory             : 8.6 GB
+  memory             : 8.0 GiB
 
 Launching with 2048 threads per block (limit is 1024)...
 cudaGetLastError says: invalid argument

@@ -6,9 +6,9 @@ int main() {
     CHECK(cudaGetDeviceProperties(&prop, 0));
     printf("GPU: %s\n", prop.name);
     printf("  compute capability : %d.%d\n", prop.major, prop.minor);
-    printf("  SMs (cores groups) : %d\n", prop.multiProcessorCount);
+    printf("  SMs (core groups)  : %d\n", prop.multiProcessorCount);
     printf("  max threads/block  : %d\n", prop.maxThreadsPerBlock);
-    printf("  memory             : %.1f GB\n", prop.totalGlobalMem / 1e9);
+    printf("  memory             : %.1f GiB\n", prop.totalGlobalMem / (1024.0 * 1024 * 1024));
     // [/snippet]
 
     int n = 1000;

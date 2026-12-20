@@ -268,10 +268,12 @@ newer nightly occasionally breaks the PTX target; the
 ## Honest limitations
 
 The in-tree nvptx target (verified on 1.101-nightly and 1.103-nightly) gives you
-thread/block indices, arithmetic, raw pointer access and atomics. It does
-**not** give you a convenient `__shared__`, `__syncthreads()`, warp shuffles,
-textures, or any of chapter 07 and 08's toolbox without hand-written inline PTX
-(`core::arch::asm!`). So:
+thread/block indices, arithmetic, raw pointer access, and a barrier,
+[`core::arch::nvptx::_syncthreads()`](https://doc.rust-lang.org/nightly/core/arch/nvptx/fn._syncthreads.html)
+(which its own documentation calls "best-effort" and warns "may produce
+incorrect code in some cases"). It does **not** give you a way to declare
+`__shared__` memory, warp shuffles, or textures, so most of chapter 07 and 08's
+toolbox needs hand-written inline PTX (`core::arch::asm!`). So:
 
 - Elementwise and simple reduction-free kernels: fine, pleasant.
 - Anything needing shared memory or warp intrinsics: write it in CUDA C

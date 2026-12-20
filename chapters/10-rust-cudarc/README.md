@@ -39,8 +39,8 @@ extern "C" __global__ void add(const float* a, const float* b, float* c, int n) 
 
 **NVRTC** is NVIDIA's compiler as a shared library: it turns that string into
 PTX (chapter 09's virtual assembly) while your program runs, so you do not need `nvcc` at build time and you can generate
-kernels from your program (which is exactly how projects like Candle do fused
-kernels).
+kernels from your program (Python's CuPy, for example, compiles its
+user-written `RawKernel`s with NVRTC).
 
 ## Setup
 
@@ -92,7 +92,7 @@ What Rust buys you here:
 
 - **No `cudaFree`.** `CudaSlice` frees its GPU allocation when it goes out of
   scope (Rust's `Drop`, the same mechanism as a C++ destructor). Leaking
-  device memory, the most common CUDA bug in long-running programs, needs effort.
+  device memory, a classic bug in long-running CUDA programs, now takes effort.
 - **No silent error codes.** Every call returns `Result`; `?` propagates it.
   There is no equivalent of forgetting to wrap a call in `CHECK`.
 - **Types on the buffers.** `CudaSlice<f32>` will not silently be treated as

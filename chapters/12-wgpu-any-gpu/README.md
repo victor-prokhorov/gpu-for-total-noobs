@@ -54,6 +54,11 @@ threads, and "invocation" for a thread.
 | `__shared__ float s[256]` | `var<workgroup> s: array<f32, 256>` |
 | `__syncthreads()` | `workgroupBarrier()` |
 | `n` passed as an argument | `arrayLength(&c)`, or a uniform buffer |
+| up to 2³¹-1 blocks in `x` | at most **65,535** workgroups per dimension by default |
+
+Mind the last row: at 256 invocations per workgroup, a 1D dispatch tops out at
+about 16.7 million elements. Past that you dispatch in 2D, or loop inside the
+shader.
 
 The big difference: **you cannot pass pointers**. Buffers are bound to numbered
 slots that the shader declares up front. That is the source of most of the extra
@@ -211,11 +216,10 @@ c[12345] = 37035 (expected 37035)
 PASS
 ```
 
-Note the backend: the *same binary* went through DirectX 12 on Windows and would
-go through Vulkan on Linux. That is the entire point of the chapter.
-
-The binary prints the adapter it found and which backend it went through, so
-you can confirm it is using the GPU you think it is.
+The first line is the adapter wgpu found and the backend it went through, so
+you can confirm it is using the GPU you think it is. Note the backend: the
+*same source* went through DirectX 12 on Windows and would go through Vulkan on
+Linux or Metal on a Mac. That is the entire point of the chapter.
 
 > On a headless Linux box with no Vulkan driver installed, `Gpu::new()` fails
 > and only the WGSL validation test passes. That is expected; install
@@ -227,7 +231,7 @@ you can confirm it is using the GPU you think it is.
 |---|---|---|
 | vendors | NVIDIA (HIP: + AMD) | everyone, plus the browser |
 | libraries | cuBLAS, cuDNN, CUB, Thrust, … | none; you write the kernels |
-| FP64, Tensor Cores | yes | no (WebGPU has no f64) |
+| FP64, Tensor Cores | yes | WebGPU has no f64 (native wgpu: opt-in `SHADER_F64`); no Tensor Cores |
 | debugging/profiling | Nsight, compute-sanitizer | RenderDoc, backend tools |
 | use it for | HPC, AI, anything numeric | shipping software to end users |
 

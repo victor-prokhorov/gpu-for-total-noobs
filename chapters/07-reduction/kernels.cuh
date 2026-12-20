@@ -26,8 +26,9 @@ __global__ void sumShared(const int* in, unsigned long long* total, int n) {
     s[tid] = (i < n) ? in[i] : 0;             // each thread loads one value
     __syncthreads();                          // wait: whole block has loaded
 
-    // Halving tree. blockDim.x must be a power of two, or the halving skips
-    // elements (100 -> 50 -> 25 -> 12 would drop s[24] and s[49]).
+    // Halving tree. blockDim.x must be a power of two, or an odd half gets
+    // dropped: with 100 threads the strides go 50, 25, 12, ... and the stride-12
+    // round only adds s[12..23] into s[0..11], so s[24] is never counted.
     for (int stride = blockDim.x / 2; stride > 0; stride /= 2) {
         if (tid < stride) s[tid] += s[tid + stride];
         __syncthreads();                      // wait before the next round
@@ -62,7 +63,7 @@ unsigned long long sumOnGpu(const std::vector<int>& v, Method m, float* ms = nul
     CHECK(cudaGetLastError());
     CHECK(cudaEventRecord(b)); CHECK(cudaEventSynchronize(b));
     if (ms) CHECK(cudaEventElapsedTime(ms, a, b));
-
+    // ... then copy the total back, free everything, return it (see kernels.cuh)
     // [/snippet]
 
     unsigned long long total;

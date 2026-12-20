@@ -24,9 +24,10 @@ understands.)
   (`cuobjdump -sass`, `nvdisasm`) but NVIDIA does not document or support
   writing it. Even hand-tuned libraries go through PTX or a patched assembler.
 
-A `.cubin` stores SASS for the architectures it was built for, plus optionally
-PTX. When you run on a newer GPU with no matching SASS, the driver compiles the
-embedded PTX right then, as the program loads — *just in time*. That is why PTX is what gets shipped.
+A program built by `nvcc` carries a *fatbinary*: SASS for each architecture
+it was built for, plus (by default) the PTX. When you run on a newer GPU with no
+matching SASS, the driver compiles the embedded PTX right then, as the program
+loads — *just in time*. That is why the PTX gets shipped alongside the SASS.
 
 ## The hand-written kernel
 
@@ -104,7 +105,8 @@ Read the whole annotated file: [`add.ptx`](add.ptx).
 
 ## Loading PTX at runtime
 
-`nvcc` cannot link a `.ptx` file, so you load it with the **driver API** (`cu*`
+`kernel<<<...>>>` only works for kernels compiled into the program. To load a
+`.ptx` file while the program runs, you use the **driver API** (`cu*`
 functions) instead of the runtime API (`cuda*`). Same hardware, lower level.
 Two build-system details that the code depends on:
 
@@ -195,6 +197,8 @@ nvcc -cubin -arch=sm_86 your_kernel.cu -o your_kernel.cubin
 cuobjdump -sass your_kernel.cubin                           # see the real SASS
 ptxas -arch=sm_86 -v your_kernel.ptx -o /dev/null           # registers + spills
 ```
+
+(On Windows, write `-o NUL` instead of `-o /dev/null`.)
 
 `ptxas -v` is the one that pays off: it prints registers per thread and whether
 anything **spilled** to local memory. Spills are a common, invisible cause of a

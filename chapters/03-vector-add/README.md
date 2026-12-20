@@ -131,9 +131,11 @@ PASS
 1. Remove `if (i < n)` and run the 1000-element test. Does it still pass?
    Run it ten times. (Chapter 04 introduces `compute-sanitizer`, which ships
    with the CUDA toolkit and catches this kind of bug reliably.)
-2. Change 256 to 1, then to 1024. Does the result change? Does the time?
-3. Forget one `cudaMemcpy` and see what `c` contains. `cudaMalloc` does **not**
-   zero the memory it gives you; it is whatever the last program left there.
-   (`cudaMemset(d_c, 0, bytes)` is how you zero it.)
+2. Change 256 to 1, then to 1024. Does the result change? (It should not.
+   Whether the *time* changes is chapter 05's question.)
+3. Comment out the copy of `b` into `d_b` and see what `c` contains.
+   `cudaMalloc` does **not** promise you zeroed memory: you may get zeros, or
+   leftovers from earlier in your own program. Never rely on either.
+   (`cudaMemset(d_b, 0, bytes)` is how you zero it.)
 
 Next: [chapter 04 — error checking](../04-error-checking/README.md)

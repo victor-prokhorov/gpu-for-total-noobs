@@ -10,8 +10,8 @@ One thread per element is easy when each element has its own output. A sum has
 - **`atomicAdd(ptr, v)`** — a read-modify-write that no other thread can
   interleave with. Without it, two threads doing `*p += 1` can both read 5,
   both write 6, and one update is lost.
-- **`__shared__` memory** — a small scratchpad on the chip itself, roughly 100x
-  lower latency than the GPU's main memory. The threads of one block share it;
+- **`__shared__` memory** — a small scratchpad on the chip itself: tens of
+  clock cycles to read, against hundreds for the GPU's main memory. The threads of one block share it;
   other blocks cannot see it. A block gets **48 KB** by default (recent chips
   have 100-228 KB per SM available, but going above 48 KB in one block needs an
   explicit `cudaFuncSetAttribute` opt-in).
@@ -52,8 +52,9 @@ __global__ void sumShared(const int* in, unsigned long long* total, int n) {
     s[tid] = (i < n) ? in[i] : 0;             // each thread loads one value
     __syncthreads();                          // wait: whole block has loaded
 
-    // Halving tree. blockDim.x must be a power of two, or the halving skips
-    // elements (100 -> 50 -> 25 -> 12 would drop s[24] and s[49]).
+    // Halving tree. blockDim.x must be a power of two, or an odd half gets
+    // dropped: with 100 threads the strides go 50, 25, 12, ... and the stride-12
+    // round only adds s[12..23] into s[0..11], so s[24] is never counted.
     for (int stride = blockDim.x / 2; stride > 0; stride /= 2) {
         if (tid < stride) s[tid] += s[tid + stride];
         __syncthreads();                      // wait before the next round
@@ -117,6 +118,7 @@ unsigned long long sumOnGpu(const std::vector<int>& v, Method m, float* ms = nul
     CHECK(cudaGetLastError());
     CHECK(cudaEventRecord(b)); CHECK(cudaEventSynchronize(b));
     if (ms) CHECK(cudaEventElapsedTime(ms, a, b));
+    // ... then copy the total back, free everything, return it (see kernels.cuh)
 ```
 
 (The `float* ms` parameter is an optional out-parameter for the kernel time; the
@@ -124,10 +126,10 @@ tests below pass `nullptr` when they do not care.)
 
 ## The bug this chapter exists to teach
 
-Remove the `__syncthreads()` inside the loop. The tests will pass. Then they
-will fail, on a different machine, next Tuesday. Threads of a warp run in
-lockstep so small cases *look* fine, but across warps there is no ordering
-guarantee at all. **Race conditions in GPU code are not reliably reproducible.**
+Remove the `__syncthreads()` inside the loop. The tests may well still pass.
+Then they fail, on a different machine, next Tuesday. Threads of one warp
+*usually* move together, so a run can look fine, but nothing guarantees it, and
+across warps there is no ordering at all. **Race conditions in GPU code are not reliably reproducible.**
 `compute-sanitizer --tool racecheck ./build/07-reduction` finds them.
 
 A second rule: `__syncthreads()` must be reached by **every** thread of the
@@ -191,10 +193,10 @@ operations where the first does 16,777,216.
 ## Try it yourself
 
 1. Delete the `__syncthreads()` **inside** the loop and run the tests twenty
-   times. Most runs pass. That is the lesson.
-2. Move the remaining `__syncthreads()` inside the `if (tid < stride)`. Now only
-   some threads of the block reach the barrier — the result is undefined, and on
-   most GPUs the kernel hangs or returns nonsense.
+   times. Some or all of the runs may pass. That is the lesson.
+2. Put that `__syncthreads()` back, but *inside* the `if (tid < stride)` braces.
+   Now only some threads of the block reach the barrier, which is undefined
+   behaviour: the kernel may hang, return nonsense, or appear to work.
 3. Run `compute-sanitizer --tool racecheck ./build/07-reduction` on the broken
    version and read what it reports.
 

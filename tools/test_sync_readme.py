@@ -15,7 +15,7 @@ class TestExtract(unittest.TestCase):
 
     def write(self, name, text):
         p = self.dir / name
-        p.write_text(text)
+        p.write_bytes(text.encode("utf-8"))
         return p
 
     def test_extracts_marked_region(self):
@@ -50,6 +50,18 @@ class TestExtract(unittest.TestCase):
         out = sync_readme.process(readme)
         self.assertTrue(out.startswith("intro"))
         self.assertTrue(out.rstrip().endswith("outro"))
+
+    def test_non_ascii_and_line_endings_survive(self):
+        # The real READMEs are full of box-drawing characters; on Windows the
+        # default encoding can't read them and the default newline mode would
+        # turn every "\n" into "\r\n". Both must round-trip untouched.
+        self.write("k.cu", "// [snippet:a]\nx = 1;  // \u2192 arrow\n// [/snippet]\n")
+        readme = self.write("README.md", "\u250c\u2500\u2510 box\n\n<!-- snippet: k.cu#a -->\n```cpp\nold\n```\n")
+        out = sync_readme.process(readme)
+        self.assertIn("x = 1;  // \u2192 arrow", out)
+        self.assertTrue(out.startswith("\u250c\u2500\u2510 box\n"))
+        sync_readme.write(readme, out)
+        self.assertNotIn(b"\r\n", readme.read_bytes())
 
 
 if __name__ == "__main__":

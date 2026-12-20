@@ -145,7 +145,8 @@ indexing threads. Source:
   index arithmetic, arithmetic intensity, and an explicit memory hierarchy you
   manage by hand. Those outlive any vendor's API.
 - The vendor-neutral escape hatches are **wgpu / Vulkan compute** (chapter 12),
-  **SYCL / oneAPI** (Intel's, also targets NVIDIA and AMD via AdaptiveCpp), and
+  **SYCL** (a Khronos standard; Intel's oneAPI DPC++ and the independent
+  AdaptiveCpp both target NVIDIA and AMD GPUs too), and
   **OpenCL**, which is old and awkward but runs on almost everything.
 - For AI specifically, most of this is handled a level up: PyTorch has backends
   for ROCm, MUSA (`torch_musa`), Ascend (`torch_npu`) and DCU, so model code

@@ -23,6 +23,19 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+# Always UTF-8 and always "\n": the READMEs contain box-drawing characters, and
+# Python's default encoding on Windows (cp1252) can't read them, while its
+# default newline translation would rewrite every line ending as "\r\n".
+def read(path: Path) -> str:
+    with open(path, encoding="utf-8", newline="") as f:
+        return f.read()
+
+
+def write(path: Path, text: str) -> None:
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(text)
 LANG = {".cu": "cpp", ".cuh": "cpp", ".rs": "rust", ".ptx": "asm",
         ".wgsl": "wgsl", ".py": "python", ".toml": "toml", ".cpp": "cpp", ".h": "cpp"}
 
@@ -34,14 +47,12 @@ REQUEST = re.compile(
 
 
 def extract(path: Path, name: str) -> str:
-    text = path.read_text()
+    text = read(path)
     m = re.search(r"^[^\n]*\[snippet:%s\][^\n]*\n(.*?)\n[^\n]*\[/snippet\]" % re.escape(name),
                   text, re.S | re.M)
     if not m:
         raise SystemExit(f"snippet '{name}' not found in {path}")
-    body = m.group(1)
-    # drop a trailing stray comment line left by the marker's own indentation
-    return body.rstrip("\n")
+    return m.group(1).rstrip("\r\n")
 
 
 def process(readme: Path) -> str:
@@ -52,7 +63,7 @@ def process(readme: Path) -> str:
         lang = LANG.get(src.suffix, "")
         return f"{m.group('head')}{lang}\n{extract(src, m.group('name'))}\n{m.group('tail')}"
 
-    return REQUEST.sub(repl, readme.read_text())
+    return REQUEST.sub(repl, read(readme))
 
 
 def main() -> int:
@@ -63,10 +74,10 @@ def main() -> int:
         if not readme.is_file():
             continue
         new = process(readme)
-        if new != readme.read_text():
+        if new != read(readme):
             stale.append(readme.relative_to(ROOT))
             if not check:
-                readme.write_text(new)
+                write(readme, new)
     if check and stale:
         print("README code is out of date with the source:")
         for s in stale:

@@ -43,9 +43,11 @@ Timings addTimed(const float* h_a, const float* h_b, float* h_c, int n) {
 ```
 
 Always do one **warm-up** launch first. The very first CUDA call in a process
-initialises the driver and compiles your kernel for this exact GPU
-(*just-in-time*, at program start rather than at build time) — tens to hundreds
-of milliseconds that have nothing to do with your code. `main.cu` does it like
+initialises the driver and creates a *context* (the GPU-side state of your
+process), and the first launch of each kernel loads its code onto the GPU. If
+the binary holds no machine code for your exact GPU, that is also when the
+driver compiles it *just in time* (chapter 09). Together that is tens to
+hundreds of milliseconds that have nothing to do with your code. `main.cu` does it like
 this, and this is why the snippet above has no warm-up of its own:
 
 <!-- snippet: main.cu#warmup -->
@@ -88,6 +90,13 @@ than the GPU's own memory.
 
 The practical rule that follows: **keep data on the GPU**. Copy once, run many
 kernels, copy the answer back. A pipeline of 20 kernels pays the PCIe cost once.
+
+When you must copy, copy from **pinned** memory. A normal `std::vector` lives in
+*pageable* memory, which the OS may move around, so the driver first copies it
+into a pinned staging buffer and only then across PCIe. Allocating the host
+array with `cudaMallocHost` instead of `new`/`std::vector` skips that hop and
+typically makes the copies markedly faster. The copy-in figure above (128 MB in
+21 ms, about 6 GB/s) is pageable memory; measure the difference yourself.
 
 ## Bandwidth as a sanity check
 

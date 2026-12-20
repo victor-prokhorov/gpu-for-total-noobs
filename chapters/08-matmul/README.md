@@ -35,31 +35,39 @@ different threads. The data is tiny; the traffic is enormous.
 The fix: the threads of a block need overlapping data, so let them load it
 **once** into shared memory and share.
 
-One block (16x16 threads) owns one 16x16 square of C, shaded ■ below. To compute
-it, the block sweeps along the shared `k` direction: rightwards across A,
-downwards through B, one 16x16 tile at a time.
+One block (16x16 threads) owns one 16x16 square of C, marked ■ below. Drawn
+here with N = 4 tiles, so each matrix is a 4x4 grid of 16x16 tiles. To compute
+its square, the block needs *its row strip* of A and *its column strip* of B,
+and it walks along them one tile at a time: step `t` loads tile `t` of each.
 
 ```
-                            B  (N x N)
-                      ┌──────────────────┐
-                      │ ░░░░             │  t=0  ─┐
-                      │ ░░░░             │        │ the block pulls tile t of B
-                      │ ░░░░             │        │ down this column strip
-          k ───────▶  │  ⋮               │        │
-                      └──────────────────┘        │
-                         │                        │
-       A  (N x N)        ▼         C = A x B  (N x N)
-   ┌──────────────────┐            ┌──────────────────┐
- k │ ░░░░  ⋯           │  t=0       │   ■              │ ← this block's
- │ │                  │            │                  │   16x16 square
- ▼ │                  │   ──────▶  │                  │
-   │                  │            │                  │
-   └──────────────────┘            └──────────────────┘
-        ░░░░ = the 16x16 tile copied into __shared__ this step
+                                    B  (N x N)
+                              ┌────┬────┬────┬────┐
+                              │    │ t0 │    │    │  │ step t walks
+                              ├────┼────┼────┼────┤  │ DOWN this
+                              │    │ t1 │    │    │  │ column strip
+                              ├────┼────┼────┼────┤  │ of B
+                              │    │ t2 │    │    │  │
+                              ├────┼────┼────┼────┤  ▼
+                              │    │ t3 │    │    │
+                              └────┴────┴────┴────┘
+          A  (N x N)                C = A x B  (N x N)
+   ┌────┬────┬────┬────┐      ┌────┬────┬────┬────┐
+   │ t0 │ t1 │ t2 │ t3 │      │    │ ■■ │    │    │ ← this block's square:
+   ├────┼────┼────┼────┤      ├────┼────┼────┼────┤   row strip 0 of A
+   │    │    │    │    │      │    │    │    │    │   x column strip 1 of B
+   ├────┼────┼────┼────┤      ├────┼────┼────┼────┤
+   │    │    │    │    │      │    │    │    │    │
+   ├────┼────┼────┼────┤      ├────┼────┼────┼────┤
+   │    │    │    │    │      │    │    │    │    │
+   └────┴────┴────┴────┘      └────┴────┴────┴────┘
+   ──────────────────▶
+   step t walks ACROSS this row strip of A
 
-   step t = 0:   tA = A[my rows, 0:16 ]   tB = B[ 0:16, my cols]  ┐ accumulate
-   step t = 1:   tA = A[my rows, 16:32]   tB = B[16:32, my cols]  ┘ into sum
-   ...           until the whole k direction is covered
+   step t = 0:   tA = A tile t0,  tB = B tile t0   ┐
+   step t = 1:   tA = A tile t1,  tB = B tile t1   │ each step adds
+   step t = 2:   tA = A tile t2,  tB = B tile t2   │ tA x tB into the
+   step t = 3:   tA = A tile t3,  tB = B tile t3   ┘ block's running sum
 ```
 
 Inside one step: each of the block's 256 threads copies exactly **one** element
@@ -93,8 +101,9 @@ __global__ void matmulTiled(const float* A, const float* B, float* C, int N) {
 ```
 
 Global reads drop from 2N³ to 2N³/TILE — a 16x reduction in memory traffic for
-exactly the same arithmetic. Expect roughly 2-4x faster in wall clock, because
-some of the naive version's reads were already being caught by the L1/L2 caches.
+exactly the same arithmetic. Do not expect a 16x speed-up, though: the caches
+were already catching many of the naive version's repeated reads, so the real
+gain is much smaller (1.3x on the GPU measured below).
 
 ## The two barriers
 
@@ -171,34 +180,63 @@ PASS
 ```
 
 (Measured on an RTX 3070 Laptop. Your numbers will differ; what should hold on
-any GPU is that tiled is faster for identical arithmetic. The gap here is 1.3x
-rather than the 2-4x you might expect, because at N=1024 the naive version's
-re-reads largely fit in L2 cache — the advantage of tiling grows with N and
-matters far more on a GPU with less cache per SM.)
+any GPU is that tiled is faster for identical arithmetic. The gap here is only
+1.3x because at N=1024 the naive version's re-reads largely hit in the L2 cache;
+the advantage of tiling grows with N.)
 
 ## Try it yourself
 
 1. Delete the **second** `__syncthreads()` and run the tests repeatedly. The
-   2x2 and identity tests still pass; the 100x100 comparison against the CPU
-   starts failing now and then. That is the race described above.
+   2x2 test cannot fail (it has only one tile); the larger ones *may* start
+   failing now and then, or may keep passing on your GPU. That uncertainty is
+   the race described above.
 2. Change `TILE` from 16 to 8 and to 32 and re-time. (32x32 = 1024 threads is
    the maximum block size, and the shared arrays grow as TILE².)
 3. Time `matmulCpu` from `kernels.cuh` on a 1024x1024 matrix for the honest
-   CPU-versus-GPU comparison. Start it and go make coffee.
+   CPU-versus-GPU comparison: expect it to be dozens to hundreds of times
+   slower than the GPU kernels.
 
 ## Reality check
 
-Then stop writing your own. cuBLAS's `cublasSgemm` uses Tensor Cores, wider
-tiles, double-buffered loads and assembly-tuned inner loops; it will be several
-times faster again than the tiled version above. The point of writing it by hand
-is to understand *why* the library is fast, so you can tell when your own kernel
-is leaving performance on the table.
+Then stop writing your own. NVIDIA's cuBLAS library (it ships with the
+toolkit) has a matrix multiply, `cublasSgemm`, built from much larger tiles per
+block, several outputs per thread kept in registers, loads overlapped with
+compute, and per-architecture hand tuning. The demo times it on the same
+matrices:
 
-| what you wrote | GFLOP/s, RTX 3070 Laptop, N=1024 |
+<!-- snippet: main.cu#cublas -->
+```cpp
+        // cuBLAS is column-major; our matrices are row-major. Swapping A and B
+        // makes cuBLAS compute C^T = B^T x A^T in its order = C = A x B in ours.
+        const float alpha = 1.0f, beta = 0.0f;   // C = alpha * (A x B) + beta * C
+        CUBLAS_CHECK(cublasSgemm(handle, CUBLAS_OP_N, CUBLAS_OP_N,
+                                 N, N, N,         // the sizes: m, n, k
+                                 &alpha,
+                                 d_B, N,          // B first...
+                                 d_A, N,          // ...then A
+                                 &beta,
+                                 d_C, N));
+```
+
+The one surprise is the argument order. cuBLAS comes from Fortran and stores
+matrices **column by column**; ours are stored row by row. A row-major matrix
+read as column-major is its transpose, so asking cuBLAS for `Bᵀ × Aᵀ` produces
+`(A × B)ᵀ` in its order, which is exactly `A × B` in ours. No data is moved.
+
+| kernel | GFLOP/s, RTX 3070 Laptop, N=1024 |
 |---|---|
-| naive | 760 |
-| tiled | 986 |
-| cuBLAS SGEMM | ~10,000-30,000 |
-| cuBLAS with Tensor Cores (TF32/FP16) | 5-10x that again |
+| naive (yours) | 760 |
+| tiled (yours) | 986 |
+| cuBLAS SGEMM | CUBLAS_PLACEHOLDER |
+| the chip's FP32 peak | 13,200-16,600 |
+
+The peak is 5,120 CUDA cores x 2 FLOP per fused multiply-add x the 1.29-1.62 GHz
+boost clock, which depends on the laptop's power limit
+([NVIDIA's spec page](https://www.nvidia.com/en-us/geforce/laptops/compare/30-series/)).
+Tensor Cores (TF32, FP16) go faster still, at reduced precision; plain SGEMM
+does not use them unless you opt in.
+
+The point of writing the kernel by hand is to understand *why* the library is
+fast, so you can tell when your own kernel is leaving performance on the table.
 
 Next: [chapter 09 — PTX, the GPU's assembly](../09-ptx-assembly/README.md)

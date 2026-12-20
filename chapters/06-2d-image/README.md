@@ -47,11 +47,27 @@ bug: the image comes out transposed, or garbled if it isn't square.
 
 ### Why `x` from `.x` and not the other way round
 
-Threads within a warp have consecutive `threadIdx.x`. If `x` indexes the
-*column*, then 32 neighbouring threads read 32 neighbouring bytes, and the
-hardware merges those into a few wide memory transactions. This is called
-**coalescing** and is worth a 2-10x difference on memory-bound kernels. Swap
-`x` and `y` in the kernel and time it: same answer, much slower.
+A warp is cut from the block in `threadIdx.x`-first order: thread
+`(tx, ty)` is number `ty * 16 + tx` in a 16x16 block, so one warp of 32 is
+`tx = 0..15` on two consecutive rows `ty`. Because `x` comes from `threadIdx.x`
+and indexes the *column*, each warp reads two runs of 16 neighbouring bytes, and
+the hardware merges each run into one wide memory transaction. This is called
+**coalescing**.
+
+```
+   x from threadIdx.x (as written)        x from threadIdx.y (swapped)
+   one warp touches:                      one warp touches:
+
+   row y   ████████████████  16 bytes     row y    ██
+   row y+1 ████████████████  16 bytes     row y+1  ██
+                                          ...       ..   16 rows,
+   = 2 memory transactions                row y+15 ██    2 bytes each
+                                          = 16 memory transactions
+```
+
+On a large, memory-bound kernel the right-hand pattern is several times slower.
+On this 640x480 image you will struggle to see it: the whole image fits in the
+GPU's cache and the kernel takes microseconds.
 
 ## The host side
 
@@ -135,6 +151,9 @@ extension.
    (`out[y * w + (w - 1 - x)] = in[y * w + x]` — note you need two buffers).
 2. Write a 3x3 blur. Each thread reads 9 pixels; the block's threads read each
    pixel 9 times over. Chapter 07's shared memory is the fix.
-3. Swap `x` and `y` in the index and time both with chapter 05's events.
+3. Swap `threadIdx.x` and `threadIdx.y` in the kernel's first two lines (the
+   block is square, so every pixel is still covered and the answer is the same).
+   Time both versions with chapter 05's events, on an image of at least
+   8192x8192, to see coalescing in numbers.
 
 Next: [chapter 07 — threads working together](../07-reduction/README.md)

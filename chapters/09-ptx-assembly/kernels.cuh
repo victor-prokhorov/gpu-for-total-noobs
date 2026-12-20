@@ -18,6 +18,10 @@
 
 std::string readFile(const std::string& path) {
     std::ifstream f(path);
+    if (!f) {
+        fprintf(stderr, "cannot open %s\n", path.c_str());
+        exit(1);
+    }
     std::stringstream ss; ss << f.rdbuf();
     return ss.str();
 }

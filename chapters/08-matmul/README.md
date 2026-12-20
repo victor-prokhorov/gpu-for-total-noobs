@@ -3,8 +3,9 @@
 **Goal:** `C = A × B` for 1024x1024 matrices, and the single most important
 optimisation in GPU programming.
 
-This is the kernel that pays for the GPU. 2 x 1024³ ≈ 2.1 billion
-multiply-adds over only 12 MB of data: finally, lots of math per byte.
+This is the kernel that pays for the GPU. 1024³ ≈ 1.07 billion multiply-adds,
+counted as 2 x 1024³ ≈ 2.1 **GFLOP** (a multiply-add is two floating point
+operations), over only 12 MB of data: finally, lots of math per byte.
 
 ## Version 1: naive
 

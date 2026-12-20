@@ -1,3 +1,4 @@
 build/
 target/
 *.pgm
+__pycache__/

@@ -34,9 +34,9 @@ Timings addTimed(const float* h_a, const float* h_b, float* h_c, int n) {
     CHECK(cudaEventElapsedTime(&t.copyIn, t0, t1));
     CHECK(cudaEventElapsedTime(&t.kernel, t1, t2));
     CHECK(cudaEventElapsedTime(&t.copyOut, t2, t3));
-    // [/snippet]
 
     cudaEventDestroy(t0); cudaEventDestroy(t1); cudaEventDestroy(t2); cudaEventDestroy(t3);
     CHECK(cudaFree(d_a)); CHECK(cudaFree(d_b)); CHECK(cudaFree(d_c));
     return t;
 }
+// [/snippet]

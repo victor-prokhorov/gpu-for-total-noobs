@@ -101,6 +101,11 @@ fn main() {
     let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
     let target_dir = out_dir.join("kernel-target");
 
+    // Declare the dependencies FIRST, so a failed kernel build is still retried.
+    for dep in ["src", "Cargo.toml", ".cargo/config.toml", "rust-toolchain.toml"] {
+        println!("cargo:rerun-if-changed=../kernel/{dep}");
+    }
+
     let status = Command::new("rustup")
         .args(["run", "nightly", "cargo", "build", "--release"])
         .arg("--target-dir").arg(&target_dir)
@@ -114,7 +119,6 @@ fn main() {
 
     let ptx = target_dir.join("nvptx64-nvidia-cuda/release/kernel.ptx");
     std::fs::copy(&ptx, out_dir.join("kernel.ptx")).expect("kernel.ptx not produced");
-    println!("cargo:rerun-if-changed=../kernel/src");
 }
 ```
 

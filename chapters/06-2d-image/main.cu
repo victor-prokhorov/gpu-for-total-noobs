@@ -3,6 +3,7 @@
 
 void savePGM(const char* path, const std::vector<unsigned char>& img, int w, int h) {
     FILE* f = fopen(path, "wb");
+    if (!f) { fprintf(stderr, "cannot write %s\n", path); exit(1); }
     fprintf(f, "P5\n%d %d\n255\n", w, h);   // PGM = the simplest grayscale image format
     fwrite(img.data(), 1, img.size(), f);
     fclose(f);

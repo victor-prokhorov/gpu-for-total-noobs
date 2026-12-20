@@ -80,8 +80,11 @@ cudaError_t tryFill(int* d_out, int n, int blocks, int threads) {
     printf("  memory             : %.1f GB\n", prop.totalGlobalMem / 1e9);
 ```
 
-Useful numbers: `multiProcessorCount` is how many blocks can truly run at once,
-`maxThreadsPerBlock` is 1024 on every GPU since 2010, and
+Useful numbers: `multiProcessorCount` is how many SMs the chip has — each SM
+holds *several* blocks at once (up to 16-32, depending on architecture and how
+much shared memory and how many registers each block needs), so the number of
+blocks actually resident is SMs x blocks-per-SM. Launch many more blocks than
+SMs, not the same number. `maxThreadsPerBlock` is 1024 on every GPU since 2010, and
 `major.minor` is the "compute capability" you pass to `nvcc -arch=sm_XY`
 (e.g. 8.6 → `sm_86`).
 

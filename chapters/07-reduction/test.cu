@@ -13,6 +13,13 @@ TEST(not_a_multiple_of_block_size) {
     EXPECT_EQ(sumOnGpu(v, Method::Shared), 3000ULL);
 }
 
+TEST(works_at_other_block_sizes) {
+    // sumShared sizes its scratchpad at launch, so 64, 512 and 1024 all work.
+    std::vector<int> v(5000, 7);
+    for (int threads : {64, 256, 512, 1024})
+        EXPECT_EQ(sumOnGpu(v, Method::Shared, nullptr, threads), 35000ULL);
+}
+
 TEST(both_methods_agree_on_16M_numbers) {
     std::vector<int> v(1 << 24);
     unsigned long long expected = 0;

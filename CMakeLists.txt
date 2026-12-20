@@ -12,6 +12,13 @@ if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
   set(CMAKE_CUDA_ARCHITECTURES native)
 endif()
 
+# Single-config generators (Makefiles, Ninja) ignore `--config Release`, which
+# would leave the CPU reference code in chapters 05 and 08 unoptimized and make
+# the GPU look several times better than it is. Default to Release.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+endif()
+
 project(gpu_for_total_noobs LANGUAGES CXX CUDA)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CUDA_STANDARD 17)

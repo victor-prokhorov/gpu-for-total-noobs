@@ -36,16 +36,22 @@ it is the wrong shape.
 <!-- snippet: kernels.cuh#shared -->
 ```cpp
 #define BLOCK 256
-// v2: each block sums its 256 numbers in fast shared memory (a tree),
+// v2: each block sums its own chunk in fast shared memory (a tree),
 //     then only thread 0 of the block does ONE atomicAdd.
+//
+// `extern __shared__` = the size is given at launch time, as the third
+// <<<>>> argument, so this kernel works with any power-of-two block size,
+// not just the 256 it was written for.
 __global__ void sumShared(const int* in, unsigned long long* total, int n) {
-    __shared__ unsigned long long s[BLOCK];   // one scratchpad per block
+    extern __shared__ unsigned long long s[];   // one scratchpad per block
     int tid = threadIdx.x;
     int i = blockIdx.x * blockDim.x + threadIdx.x;
 
     s[tid] = (i < n) ? in[i] : 0;             // each thread loads one value
     __syncthreads();                          // wait: whole block has loaded
 
+    // Halving tree. blockDim.x must be a power of two, or the halving skips
+    // elements (100 -> 50 -> 25 -> 12 would drop s[24] and s[49]).
     for (int stride = blockDim.x / 2; stride > 0; stride /= 2) {
         if (tid < stride) s[tid] += s[tid + stride];
         __syncthreads();                      // wait before the next round
@@ -99,6 +105,13 @@ TEST(sum_of_1_to_10_is_55) {
 TEST(not_a_multiple_of_block_size) {
     std::vector<int> v(1000, 3);   // 1000 = 3 full blocks + a partial one
     EXPECT_EQ(sumOnGpu(v, Method::Shared), 3000ULL);
+}
+
+TEST(works_at_other_block_sizes) {
+    // sumShared sizes its scratchpad at launch, so 64, 512 and 1024 all work.
+    std::vector<int> v(5000, 7);
+    for (int threads : {64, 256, 512, 1024})
+        EXPECT_EQ(sumOnGpu(v, Method::Shared, nullptr, threads), 35000ULL);
 }
 
 TEST(both_methods_agree_on_16M_numbers) {

@@ -35,6 +35,11 @@ Timings addTimed(const float* h_a, const float* h_b, float* h_c, int n) {
     CHECK(cudaEventElapsedTime(&t.copyIn, t0, t1));
     CHECK(cudaEventElapsedTime(&t.kernel, t1, t2));
     CHECK(cudaEventElapsedTime(&t.copyOut, t2, t3));
+
+    cudaEventDestroy(t0); cudaEventDestroy(t1); cudaEventDestroy(t2); cudaEventDestroy(t3);
+    CHECK(cudaFree(d_a)); CHECK(cudaFree(d_b)); CHECK(cudaFree(d_c));
+    return t;
+}
 ```
 
 Always do one **warm-up** launch first. The very first CUDA call in a process
@@ -66,8 +71,9 @@ entirely limited by memory bandwidth, and the PCIe bus between CPU and GPU is
    intensity  =  ─────────────────────
                    bytes moved
 
-   vector add    2e-1 FLOP/byte   ← hopeless, bandwidth-bound
-   matrix mul    ~N/4 FLOP/byte   ← great, compute-bound (chapter 08)
+   vector add    0.08 FLOP/byte   ← hopeless, bandwidth-bound
+                                     (1 add per 12 bytes: read a, read b, write c)
+   matrix mul    ~N/6 FLOP/byte   ← great, compute-bound (chapter 08)
    neural nets   high             ← why AI runs on GPUs
 ```
 
@@ -76,8 +82,10 @@ kernels, copy the answer back. A pipeline of 20 kernels pays the PCIe cost once.
 
 ## Bandwidth as a sanity check
 
-The integration test prints GB/s. Compare it to your GPU's spec
-(`nvidia-smi -q -d MEMORY`, or look up the card). If you are getting within
+The integration test prints GB/s. Compare it to your GPU's **memory bandwidth**, which is on the card's spec sheet
+(`nvidia-smi -q -d MEMORY` shows capacity and usage, not bandwidth, so it is no
+help here; `nvidia-smi --query-gpu=name --format=csv` gives you the exact name to
+look up). If you are getting within
 ~70-80% of the peak on a kernel like this, the kernel is as good as it gets and
 you should stop optimising it.
 

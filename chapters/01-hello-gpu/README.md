@@ -5,14 +5,14 @@
 ## The one picture to keep in your head
 
 ```
-        CPU (host)                         GPU (device)
-   ┌──────────────────┐              ┌──────────────────────┐
-   │  your main()     │              │  thousands of small  │
+        CPU (host)                          GPU (device)
+   ┌──────────────────┐              ┌───────────────────────┐
+   │  your main()     │              │  thousands of small   │
    │  runs one thing  │  ── launch ─▶│  threads run the SAME │
    │  at a time, fast │              │  function at once     │
-   │                  │◀── copy ──   │                      │
-   │   system RAM     │              │  its own VRAM        │
-   └──────────────────┘              └──────────────────────┘
+   │                  │◀─── copy ────│                       │
+   │    system RAM    │              │      its own VRAM     │
+   └──────────────────┘              └───────────────────────┘
 ```
 
 Two separate computers in one box, with their own memory. Everything that

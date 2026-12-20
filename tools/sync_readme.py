@@ -26,11 +26,12 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 # Always UTF-8 and always "\n": the READMEs contain box-drawing characters, and
-# Python's default encoding on Windows (cp1252) can't read them, while its
-# default newline translation would rewrite every line ending as "\r\n".
+# Python's default encoding on Windows (cp1252) can't read them. Line endings
+# are normalised on read, so a Windows checkout with "\r\n" files compares
+# equal to the "\n" files in git, and files are always written with "\n".
 def read(path: Path) -> str:
     with open(path, encoding="utf-8", newline="") as f:
-        return f.read()
+        return f.read().replace("\r\n", "\n")
 
 
 def write(path: Path, text: str) -> None:

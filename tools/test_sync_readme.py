@@ -63,6 +63,12 @@ class TestExtract(unittest.TestCase):
         sync_readme.write(readme, out)
         self.assertNotIn(b"\r\n", readme.read_bytes())
 
+    def test_crlf_checkout_is_not_reported_stale(self):
+        # A Windows checkout may have "\r\n" in sources and READMEs alike.
+        self.write("k.cu", "// [snippet:a]\r\ncode\r\n// [/snippet]\r\n")
+        readme = self.write("README.md", "<!-- snippet: k.cu#a -->\r\n```cpp\r\ncode\r\n```\r\n")
+        self.assertEqual(sync_readme.process(readme), sync_readme.read(readme))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

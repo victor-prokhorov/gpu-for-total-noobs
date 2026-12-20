@@ -174,8 +174,9 @@ ctest --test-dir build -C Release -R 08 --output-on-failure
 
 ```
 1024x1024 matrices, 2.1 GFLOP of work
-naive :   2.826 ms    760.0 GFLOP/s
-tiled :   2.179 ms    985.5 GFLOP/s
+naive  :   2.813 ms     763.5 GFLOP/s
+tiled  :   2.173 ms     988.2 GFLOP/s
+cuBLAS :   0.370 ms    5809.3 GFLOP/s
 PASS
 ```
 
@@ -225,15 +226,17 @@ read as column-major is its transpose, so asking cuBLAS for `Bᵀ × Aᵀ` produ
 
 | kernel | GFLOP/s, RTX 3070 Laptop, N=1024 |
 |---|---|
-| naive (yours) | 760 |
-| tiled (yours) | 986 |
-| cuBLAS SGEMM | CUBLAS_PLACEHOLDER |
+| naive (yours) | 764 |
+| tiled (yours) | 988 |
+| cuBLAS SGEMM | 5,600-6,200 (three runs) |
 | the chip's FP32 peak | 13,200-16,600 |
 
 The peak is 5,120 CUDA cores x 2 FLOP per fused multiply-add x the 1.29-1.62 GHz
 boost clock, which depends on the laptop's power limit
 ([NVIDIA's spec page](https://www.nvidia.com/en-us/geforce/laptops/compare/30-series/)).
-Tensor Cores (TF32, FP16) go faster still, at reduced precision; plain SGEMM
+cuBLAS is about 6x your tiled kernel here, and still well under the chip's
+peak. Change `N` to 4096 in `main.cu` and see how close it gets with more work
+per launch. Tensor Cores (TF32, FP16) go faster still, at reduced precision; plain SGEMM
 does not use them unless you opt in.
 
 The point of writing the kernel by hand is to understand *why* the library is
